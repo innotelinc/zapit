@@ -40,6 +40,7 @@ Files in this directory:
    ```bash
    ZAPIT_TAG=latest                          # optional: pin a release, e.g. 1.4.1
    ADMIN_PASSWORD=<your-admin-secret>
+   ZAPIT_CORS_ORIGINS=capacitor://localhost  # required for the App Store build
    AUTHENTIK_BASE_URL=https://<your-authentik-host>   # only if you use SSO
    AUTHENTIK_CLIENT_ID=zapit
    ```
@@ -110,9 +111,37 @@ Files in this directory:
 The app answers `/privacy` from `zapit/public/privacy.html` — `/privacy/` and
 `/privacy.html` reach the same file. That URL is the App Store listing's
 privacy-policy field, so it has to keep working across image bumps;
-`zapit/test/smoke.js` fails if the route falls back to the app shell. A policy
-edit is a change to that file, and it only reaches the store after a new release
-tag is cut and pulled here.
+`zapit/test/smoke.js` fails if the route falls back to the app shell, and
+`bash deploy/check-live.sh <origin>` fails if the deployed host still answers it
+with that shell. A policy edit is a change to that file, and it only reaches the
+store after a new release tag is cut and pulled here.
+
+## The App Store build's origin
+
+The iOS build ships the UI instead of loading the site, so its page origin is
+`capacitor://localhost`, not this domain — every `/api/*` call it makes is
+cross-origin. `zapit/server.js` answers only an origin named in
+`ZAPIT_CORS_ORIGINS`, so without that entry the app still pairs (the WebSocket
+upgrade is not origin-checked) but `/api/config` and `/api/lan` are refused: no
+QR to scan, no auth state, nothing on screen to say why.
+
+`docker-compose.prod.yml` defaults the variable to `capacitor://localhost`.
+Set `ZAPIT_CORS_ORIGINS` in `.env` to add origins (comma-separated) or to an
+empty value for a web-only deployment, where the allowance should stay off.
+
+`/privacy` and this origin are properties of the **running deployment**, not of
+the image, so nothing in a green build proves them:
+
+```bash
+bash deploy/check-live.sh https://zapp.innotel.tech
+```
+
+It fails if `/privacy` serves the app shell instead of the policy, or if
+`/api/config` does not echo `capacitor://localhost` back for the app's origin.
+`docker.yml` runs the same script after it publishes, against
+`https://zapp.innotel.tech` or the repository variable `ZAPIT_LIVE_ORIGIN` — so a
+red check there means the app host has not pulled the new image yet, or its
+`.env` is missing the origin. Both are fixed on the host, not with a re-tag.
 
 ## QR code customization
 

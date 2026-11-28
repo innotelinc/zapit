@@ -22,6 +22,7 @@
 # 1. On the APP host: copy .env.example to .env next to this file and set:
 #      ADMIN_PASSWORD=<secret>
 #      ZAPIT_TAG=<release>          (optional; defaults to latest)
+#      ZAPIT_CORS_ORIGINS=capacitor://localhost   (required for the App Store build)
 #      (Authentik vars only if you use SSO — see README)
 #
 # 2. DNS: both zapit.innotel.us and zapp.innotel.us must resolve to the NPM host.
@@ -80,6 +81,12 @@ services:
       # (defaults to the canonical app URL)
       QR_URL: "${QR_URL:-https://zapp.innotel.us}"
       AUTH_ENABLED: "${AUTH_ENABLED:-false}"
+      # The iOS App Store build ships its UI, so its page origin is
+      # capacitor://localhost and every /api/* call it makes is cross-origin.
+      # Unless this names that origin, the app pairs but is refused config, QR
+      # and auth state. Required for the App Store build; comma-separated for
+      # more than one origin, and empty turns the allowance off (web-only).
+      ZAPIT_CORS_ORIGINS: "${ZAPIT_CORS_ORIGINS:-capacitor://localhost}"
     volumes:
       - zapit-data:/data
     healthcheck:
