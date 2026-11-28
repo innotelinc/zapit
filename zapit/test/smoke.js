@@ -133,6 +133,13 @@ async function main() {
     ok('GET / serves index', idx.status === 200 && idx.body.includes('zapit'));
     const admin = await get('/admin');
     ok('GET /admin serves admin page', admin.status === 200 && admin.body.includes('admin'));
+    const privacy = await get('/privacy');
+    // The shell marker is the tell: an unmapped /privacy falls back to index.html,
+    // which would leave the listing pointing at the app instead of the policy.
+    ok('GET /privacy serves the policy, not the app shell',
+      privacy.status === 200 && privacy.headers['content-type'].includes('text/html') &&
+      privacy.body.includes('Privacy Policy') && privacy.body.includes('ZAPIT File Transfer') &&
+      !privacy.body.includes('id="modeTag"'));
     const manifest = await get('/manifest.webmanifest');
     const manifestJ = JSON.parse(manifest.body);
     ok('GET /manifest.webmanifest serves install metadata',
@@ -143,6 +150,8 @@ async function main() {
       sw.status === 200 && sw.headers['content-type'].includes('text/javascript') && sw.body.includes("zapit-shell-v1"));
     ok('index links the installable app manifest', idx.body.includes('rel="manifest"'));
     ok('index ships a Leave-room control', idx.body.includes('id="leaveBtn"'));
+    ok('index footer links the privacy policy',
+      idx.body.includes('id="privacyLink"') && idx.body.includes('href="/privacy"'));
     ok('index ships the iOS install guide modal', idx.body.includes('id="installModal"') && idx.body.includes('Add to Home Screen'));
     const cfg = await get('/api/config');
     ok('GET /api/config', cfg.status === 200 && JSON.parse(cfg.body).authEnabled === false);
