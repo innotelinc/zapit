@@ -243,6 +243,9 @@ const MIME = {
 function serveStatic(req, res, urlPath) {
   let rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
   if (rel === 'admin' || rel === 'admin/') rel = 'admin.html';
+  // The privacy policy has a fixed address because the App Store listing points
+  // at /privacy; the file itself is an ordinary page in public/.
+  if (rel === 'privacy' || rel === 'privacy/') rel = 'privacy.html';
   const file = path.normalize(path.join(PUBLIC_DIR, rel));
   if (!file.startsWith(PUBLIC_DIR + path.sep)) return send(res, 403, 'Forbidden');
   fs.readFile(file, (err, buf) => {
