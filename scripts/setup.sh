@@ -54,4 +54,4 @@ fi
 
 log "quick start (npm):  cd zapit && npm install && ADMIN_PASSWORD=... npm start"
 log "quick start (docker): docker compose -f zapit/docker-compose.yml up -d --build"
-log "landing page: https://github.com/innotelinc/zapit (Pages: https://innotelinc.github.io/zapit/)"
+log "landing page: https://zapit.innotel.tech"
