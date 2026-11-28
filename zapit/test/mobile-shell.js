@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * mobile-shell.js — the App Store build's two seams, held in place.
+ * mobile-shell.js — the App Store build's three seams, held in place.
  *
  * 1. The server only answers cross-origin when the caller is named in
  *    ZAPIT_CORS_ORIGINS. The iOS shell's page origin is capacitor://localhost,
@@ -9,6 +9,10 @@
  *    unnamed origin must stay exactly as it was: no header at all.
  * 2. The bundled UI must carry the API origin ahead of its own script, because
  *    the page has to know where the server is before it boots.
+ * 3. The store build's footer must point at the policy page that ships beside
+ *    it, not at the web route: /privacy is the server's, and the WebView has no
+ *    server to ask. The link target is checked to exist, so the footer cannot
+ *    point somewhere the bundle leaves behind.
  */
 'use strict';
 
@@ -17,6 +21,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const http = require('http');
+const { JSDOM, VirtualConsole } = require('jsdom');
 
 const ROOT = path.join(__dirname, '..');
 const MOBILE = path.join(ROOT, '..', 'mobile');
@@ -41,6 +46,27 @@ function request(method, p, headers = {}) {
     req.on('error', reject);
     req.end();
   });
+}
+
+/**
+ * Load a built page the way the WebView does: its own script, no server. The
+ * probe requests are stubbed out — this checks what the page does before it
+ * talks to anyone.
+ */
+async function loadShellPage(html) {
+  const vc = new VirtualConsole();
+  vc.on('jsdomError', () => {}); // a failed stub request is not the subject here
+  const dom = new JSDOM(html, {
+    url: 'https://localhost/',
+    runScripts: 'dangerously',
+    pretendToBeVisual: true,
+    virtualConsole: vc,
+    beforeParse(window) {
+      window.fetch = async () => ({ ok: true, json: async () => ({ authEnabled: false }), text: async () => '' });
+    },
+  });
+  await sleep(100); // let boot()'s awaits settle
+  return dom;
 }
 
 async function main() {
@@ -104,6 +130,24 @@ async function main() {
     ok('the server calls are not left relative', !html.includes("fetch('/api/config')") && !html.includes('new WebSocket(`${proto}://${location.host}/ws`)'));
     ok('the bundled icons ship with it', fs.existsSync(path.join(MOBILE, 'www', 'icon-180.png')));
     ok('the admin panel is left out of the store build', !fs.existsSync(path.join(MOBILE, 'www', 'admin.html')));
+
+    const shell = await loadShellPage(html);
+    try {
+      const doc = shell.window.document;
+      const link = doc.getElementById('privacyLink');
+      const target = link && link.getAttribute('href');
+      ok('the footer keeps a privacy link in the shell', !!link);
+      ok('and it points at the bundled page, not the web route', target === 'privacy.html', String(target));
+      ok('the link target ships with the app', !!target && !path.isAbsolute(target) && !target.includes('://')
+        && fs.existsSync(path.join(MOBILE, 'www', target)));
+      const policy = target && fs.existsSync(path.join(MOBILE, 'www', target))
+        ? fs.readFileSync(path.join(MOBILE, 'www', target), 'utf8')
+        : '';
+      ok('and it is the policy, not the app shell again', policy.includes('Privacy Policy') && !policy.includes('id="modeTag"'));
+      ok('the dead admin link stays gone too', !doc.getElementById('adminLink'));
+    } finally {
+      shell.window.close();
+    }
 
     const again = spawnSync(process.execPath, ['build.mjs'], { cwd: MOBILE, encoding: 'utf8' });
     const rebuilt = fs.readFileSync(path.join(MOBILE, 'www', 'index.html'), 'utf8');
