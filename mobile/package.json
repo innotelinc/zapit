@@ -1,0 +1,19 @@
+{
+  "name": "zapit-ios",
+  "private": true,
+  "version": "1.0.0",
+  "description": "ZAPIT for iOS — the ZapIt UI bundled in a Capacitor shell, paired with zapp.innotel.tech",
+  "scripts": {
+    "build": "node build.mjs",
+    "sync": "node build.mjs && npx cap sync ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "^7.4.3",
+    "@capacitor/ios": "^7.4.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.4.3",
+    "sharp": "^0.34.4",
+    "typescript": "^5.9.2"
+  }
+}

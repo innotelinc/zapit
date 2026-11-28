@@ -55,6 +55,15 @@ const PUBLIC_URL = envStr(process.env.PUBLIC_URL) ? envStr(process.env.PUBLIC_UR
 // QR code customization: QR_URL overrides the address the QR code encodes (and the
 // caption link) without touching LAN/PUBLIC_URL behavior. Defaults to the LAN/self URL.
 const QR_URL = envStr(process.env.QR_URL) || null;
+// Cross-origin callers allowed to read this API (comma-separated, exact match).
+// The iOS build ships the UI inside the app, so its requests arrive from
+// capacitor://localhost instead of the server's own origin; naming that origin
+// here is what lets the App Store build reach /api/config and /api/lan. Empty by
+// default: on the web the page is same-origin and nothing else gains access.
+const CORS_ORIGINS = (envStr(process.env.ZAPIT_CORS_ORIGINS) || '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
 /* -------- SecretOps (Cerulean Vault) ------------------------------------
  * ADMIN_PASSWORD / AUTHENTIK_CLIENT_SECRET may be
  * `vault://<mount>/<path>#<key>` references (docs/stack.md). Resolution is
@@ -414,6 +423,19 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://localhost');
     const p = url.pathname;
+
+    // Named cross-origin callers (the iOS shell) get CORS headers before any route
+    // runs, so every JSON response carries them. An unlisted origin gets nothing
+    // and the browser's same-origin policy stays in force for everyone else.
+    const origin = req.headers.origin;
+    if (origin && CORS_ORIGINS.includes(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+      if (req.method === 'OPTIONS') return send(res, 204, '');
+    }
 
     /* ---- health & config ---- */
     if (p === '/healthz') return send(res, 200, { ok: true });
