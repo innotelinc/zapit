@@ -5,7 +5,7 @@ shell, paired with the server so two devices still find each other.
 
 | | |
 | --- | --- |
-| App Store name | **ZAPIT** |
+| App Store name | **ZAPIT File Transfer** |
 | Bundle id | `tech.innotel.zapit` |
 | SKU (App Store Connect) | `ZAPIT-IOS` |
 | Primary language | `en-US` |
@@ -102,7 +102,39 @@ These are account-owner steps, not code:
   price, and a version cannot be submitted until a price exists.
 - **App Review contact**: a name, phone and email App Review can actually reach.
 
-The App Store Connect app record itself — `ZAPIT`, `tech.innotel.zapit`,
-`ZAPIT-IOS`, `en-US`, a free price — is created once by
-`innotelinc/warden`'s `ios-create-app.yml` workflow, because that is where the
-App Store Connect API key lives. Creating it twice is refused, not repeated.
+## Creating the app record
+
+The App Store Connect app record cannot be created with an API key. Apple
+refuses `POST /v1/apps` for every key role, Admin included:
+
+> The resource 'apps' does not allow 'CREATE'. Allowed operations are:
+> GET_COLLECTION, GET_INSTANCE, UPDATE.
+
+So it is one browser step in App Store Connect → **Apps** → **+** → **New App**:
+
+| Field | Value |
+| --- | --- |
+| Platform | iOS |
+| Name | `ZAPIT File Transfer` |
+| Primary Language | English (U.S.) |
+| Bundle ID | `tech.innotel.zapit` (already registered — pick it from the list) |
+| SKU | `ZAPIT-IOS` |
+| User Access | Full Access |
+
+Then, under **App Information**: primary category **Utilities**, a **Free**
+price, and the required privacy policy URL — a version cannot be submitted
+before those exist. The subtitle, description, keywords, URLs and the App
+Privacy answers are written out for copy-paste in
+[APP-STORE-LISTING.md](APP-STORE-LISTING.md).
+
+The store name and the home-screen name differ on purpose. `ZAPIT` was not
+available as an App Store name, so the listing carries the category instead,
+while the app itself stays `ZAPIT` — `CFBundleDisplayName` in `Info.plist` and
+`appName` in `capacitor.config.ts`. A home-screen label truncates at roughly a
+dozen characters, so `ZAPIT File Transfer` would read `ZAPIT File T…` under the
+icon. Changing that label means changing both of those files, not a store
+setting.
+
+`innotelinc/warden`'s `ios-create-app.yml` workflow remains the way to check the
+record: it registers the bundle id and reports whether the app record exists,
+which is everything Apple's API permits here.
