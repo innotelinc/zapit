@@ -22,7 +22,7 @@ files. They stream **device-to-device over WebRTC** when possible, with an autom
 > expire, and nothing is written to the server's disk. It consumes Authentik for
 > optional SSO and Cerulean Vault for secrets, and owns no storage, identity or
 > billing of its own. Landing page:
-> [innotelinc.github.io/zapit](https://innotelinc.github.io/zapit/).
+> [zapit.innotel.tech](https://zapit.innotel.tech).
 
 </div>
 
