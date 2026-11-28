@@ -411,6 +411,13 @@
     ? String(window.ZAPIT_API_ORIGIN)
     : location.origin).replace(/\/+$/, '');
   const IS_NATIVE_SHELL = typeof window !== 'undefined' && !!window.ZAPIT_API_ORIGIN;
+  /* The shell has no download manager: WKWebView ignores an <a download> on a
+     blob: URL, so a received file could not be kept on the phone. In the app the
+     save goes through the Filesystem plugin into the app's Documents folder,
+     which Info.plist exposes in Files; on the web the anchor stays as it was. */
+  const NativeFiles = IS_NATIVE_SHELL && window.Capacitor && window.Capacitor.Plugins
+    ? window.Capacitor.Plugins.Filesystem
+    : null;
   const WS_CHUNK = IS_SIM ? 64 * 1024 : 256 * 1024; // bytes per relayed chunk
   const DC_CHUNK  = IS_SIM ? 64 * 1024 : 16 * 1024; // bytes per WebRTC message
   const DC_BUF_MAX = 4 * 1024 * 1024;               // dc.bufferedAmount high-water mark
@@ -733,7 +740,32 @@
     toastAction(`Got “${e.meta.name}”`, 'Save', () => saveBlob(blob, e.meta.name));
   }
 
-  function saveBlob(blob, name) {
+  const blobToBase64 = (blob) => new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onload = () => resolve(String(fr.result).replace(/^data:[^,]*,/, ''));
+    fr.onerror = () => reject(fr.error || new Error('could not read the file'));
+    fr.readAsDataURL(blob);
+  });
+
+  async function saveBlob(blob, name) {
+    if (IS_NATIVE_SHELL) {
+      if (!NativeFiles) { toast('Saving needs this file from a newer build of the app'); return; }
+      // one folder for every save, and no name may climb out of it
+      const safe = String(name || 'file').replace(/[/\\:]+/g, '_');
+      try {
+        await NativeFiles.writeFile({
+          path: `ZAPIT/${safe}`,
+          data: await blobToBase64(blob),
+          directory: 'DOCUMENTS',
+          recursive: true,
+        });
+        toast('Saved to Files › On My iPhone › ZAPIT');
+      } catch (err) {
+        console.error('[zapit] save failed', err);
+        toast('Could not save that file');
+      }
+      return;
+    }
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -1121,6 +1153,7 @@
 
   // test hooks (no-ops in real usage)
   window.__zapitSend = sendDropped;
+  window.__zapitSave = saveBlob; // lets the shell test exercise the native save
 })();
 </script>
 </body>

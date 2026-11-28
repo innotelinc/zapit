@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@capacitor/core": "^7.4.3",
+    "@capacitor/filesystem": "^7.1.9",
     "@capacitor/ios": "^7.4.3"
   },
   "devDependencies": {

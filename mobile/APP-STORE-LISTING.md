@@ -183,9 +183,9 @@ the browser offers Save.
 SEND FROM THE BROWSER TO THE APP
 6. On the desktop page, drop a file onto "Drop files or folders here" (or click
    "browse").
-7. It appears in the app as a row with a checkmark and its size. Keeping the file
-is not needed for this check; the transfer itself completing is the behaviour to
-confirm.
+7. It appears in the app as a row with a checkmark and its size. Tap Save: the
+file is written to the app's folder and the app says where it went — Files, then
+"On My iPhone" then "ZAPIT".
 
 ZINGS (short text, same connection)
 8. Type a line in the box next to "Zap a Zing" on either side and tap "Zap it";
@@ -205,13 +205,17 @@ Privacy policy: https://zapp.innotel.tech/privacy
 Support: https://github.com/innotelinc/zapit/issues
 ```
 
-One path these notes deliberately do not describe as working end to end: saving a
-received file **inside** the app. Tapping Save builds a `blob:` download, and
-`WKWebView` has no download handler in this shell (`@capacitor/ios` 7.6.11
-implements no `WKDownloadDelegate`, and WebKit does not support `blob:` URLs with
-the `download` attribute — [webkit.org bug 216918](https://bugs.webkit.org/show_bug.cgi?id=216918)).
-Confirm or fix that in the device pass before submitting; the notes leave the
-step out rather than promise a save that may not happen.
+Saving a received file in the app is native code and cannot be exercised from
+this repository, so it belongs on the device pass: the save writes through
+`@capacitor/filesystem` into the app's Documents folder (why: `WKWebView` ignores
+`<a download>` on `blob:` URLs, [webkit.org bug 216918](https://bugs.webkit.org/show_bug.cgi?id=216918)),
+and `Info.plist` exposes that folder in Files. On the device, check three things:
+the file lands in Files → On My iPhone → ZAPIT, the app's confirmation names that
+path, and a large transfer still saves (the bytes are base64-encoded in memory).
+If the plugin is missing from a build, Save says so instead of failing silently.
+
+The web build keeps the ordinary browser download, so the same step reads
+differently in a browser: there Save downloads the file.
 
 ## Still owner-only
 
