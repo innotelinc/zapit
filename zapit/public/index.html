@@ -376,7 +376,7 @@
     </div>
   </div>
 
-  <footer>zapit · <span id="modeTag" title="p2p = direct, relay = via server">mode: —</span> · <a href="/admin" id="adminLink">admin</a></footer>
+  <footer>zapit · <span id="modeTag" title="p2p = direct, relay = via server">mode: —</span> · <a href="/admin" id="adminLink">admin</a> · <a href="/privacy" id="privacyLink" rel="noopener">privacy</a></footer>
 </div>
 
 <div class="modal" id="modal"><img id="modalImg" alt="QR code enlarged" /></div>
@@ -1084,6 +1084,10 @@
     // browser, not something to hand a phone. Drop the footer link with its
     // separator so the app shows no dead entry.
     if (IS_NATIVE_SHELL) {
+      // The app ships the policy as a page next to this one, so the footer link
+      // points at the file. On the web /privacy is the served route instead.
+      const privacyLink = $('privacyLink');
+      if (privacyLink) privacyLink.href = 'privacy.html';
       const link = $('adminLink');
       if (link) {
         if (link.previousSibling) link.previousSibling.remove();
