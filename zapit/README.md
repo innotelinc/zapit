@@ -102,7 +102,7 @@ when Authentik isn't configured is rejected (that would lock everyone out).
 zapit can generate a ready-made **authentik blueprint** that creates the OAuth2 provider
 and application for you — no manual provider clicking:
 
-1. Set `PUBLIC_URL=https://zapp.innotel.us` (and `AUTHENTIK_CLIENT_ID`) on zapit, then
+1. Set `PUBLIC_URL=https://zapp.innotel.tech` (and `AUTHENTIK_CLIENT_ID`) on zapit, then
    open `/admin` → **⬇ Download blueprint YAML** (or `GET /api/authentik/blueprint`).
 2. Import it into Authentik either way:
    - **UI:** *Customize → Blueprints → Create* and paste the YAML, or
@@ -113,7 +113,7 @@ and application for you — no manual provider clicking:
 
 The blueprint wires the provider as a **public PKCE client** (no secret), attaches the
 standard `openid`/`profile`/`email` scope mappings, and whitelists
-`https://zapp.innotel.us/api/auth/callback` as the redirect URI.
+`https://zapp.innotel.tech/api/auth/callback` as the redirect URI.
 
 ### Manual setup
 
@@ -128,7 +128,7 @@ standard `openid`/`profile`/`email` scope mappings, and whitelists
    AUTHENTIK_CLIENT_ID=your_client_id
    # AUTHENTIK_CLIENT_SECRET=...        # only for confidential clients
    # AUTHENTIK_SLUG=zapit               # provider/application slug, default: zapit
-   # PUBLIC_URL=https://zapp.innotel.us  # canonical public origin (QR + redirect URI)
+   # PUBLIC_URL=https://zapp.innotel.tech  # canonical public origin (QR + redirect URI)
    # QR_URL=https://join.example.org    # optional: custom link address for the QR code
    ```
 
@@ -147,7 +147,7 @@ standard `openid`/`profile`/`email` scope mappings, and whitelists
 | `AUTHENTIK_CLIENT_ID` | *(unset)* | OIDC client id |
 | `AUTHENTIK_CLIENT_SECRET` | *(empty)* | Only for confidential clients |
 | `AUTHENTIK_SCOPES` | `openid profile email` | Requested scopes |
-| `PUBLIC_URL` | *(unset)* | Canonical public origin (e.g. `https://zapp.innotel.us`) — overrides QR/LAN URLs and pins the OIDC redirect URI |
+| `PUBLIC_URL` | *(unset)* | Canonical public origin (e.g. `https://zapp.innotel.tech`) — overrides QR/LAN URLs and pins the OIDC redirect URI |
 | `QR_URL` | *(unset)* | **QR customization** — link address the QR code encodes (defaults to `PUBLIC_URL` or the LAN URL) |
 | `AUTH_ENABLED` | `false` | Initial kill-switch state (persisted afterwards) |
 | `ZAPIT_DATA_DIR` | `./data` | Where `state.json` / `config.json` live |
