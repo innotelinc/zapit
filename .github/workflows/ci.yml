@@ -23,10 +23,18 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: zapit/package-lock.json
+          cache-dependency-path: |
+            zapit/package-lock.json
+            mobile/package-lock.json
 
       - name: Install dependencies
         working-directory: zapit
+        run: npm ci --no-fund --no-audit
+
+      # The shell test bundles the app interface with mobile/build.mjs and renders
+      # the App Store icon, so it needs the mobile dependencies as well as jsdom.
+      - name: Install mobile dependencies
+        working-directory: mobile
         run: npm ci --no-fund --no-audit
 
       - name: Protocol suite (server API, relay, admin, kill-switch)
@@ -36,3 +44,7 @@ jobs:
       - name: Browser simulation (real UI, two jsdom tabs, p2p + zip)
         working-directory: zapit
         run: node test/browser-sim.js
+
+      - name: App shell (CORS allowlist, bundled UI, saving to Files)
+        working-directory: zapit
+        run: node test/mobile-shell.js
