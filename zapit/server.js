@@ -49,7 +49,7 @@ const AUTHENTIK_SCOPES = envStr(process.env.AUTHENTIK_SCOPES) || 'openid profile
 // for when Authentik itself is the thing that is broken.
 const ZAPIT_ADMIN_GROUPS = envStr(process.env.ZAPIT_ADMIN_GROUPS) || 'cerulean-platform';
 const ADMIN_GROUPS = ZAPIT_ADMIN_GROUPS.split(',').map((s) => s.trim()).filter(Boolean);
-// Canonical public origin (e.g. https://zapp.innotel.us). When set it overrides the
+// Canonical public origin (e.g. https://zapp.innotel.tech). When set it overrides the
 // per-request Host for QR/LAN URLs, OIDC redirect URIs and blueprint generation.
 const PUBLIC_URL = envStr(process.env.PUBLIC_URL) ? envStr(process.env.PUBLIC_URL).replace(/\/+$/, '') : null;
 // QR code customization: QR_URL overrides the address the QR code encodes (and the
@@ -585,7 +585,7 @@ const server = http.createServer(async (req, res) => {
 
     if (p === '/api/authentik/blueprint' && req.method === 'GET') {
       if (!PUBLIC_URL) {
-        return send(res, 400, { error: 'PUBLIC_URL is not set — it defines the redirect URI origin (e.g. PUBLIC_URL=https://zapp.innotel.us)' });
+        return send(res, 400, { error: 'PUBLIC_URL is not set — it defines the redirect URI origin (e.g. PUBLIC_URL=https://zapp.innotel.tech)' });
       }
       const slug = (state.oidc && state.oidc.slug) || AUTHENTIK_SLUG || 'zapit';
       const clientId = (state.oidc && state.oidc.clientId) || AUTHENTIK_CLIENT_ID || 'zapit';
