@@ -43,7 +43,7 @@ files. They stream **device-to-device over WebRTC** when possible, with an autom
 - **Zings** — text snippets, links, code, anything — zapped alongside files
 - **Optional Authentik SSO** (OIDC + PKCE) with an admin kill-switch to flip login on/off —
   pre-wired for the shared Cerulean Authentik (`zapit/zapit/.env`: base URL, public PKCE
-  client `zapit`, redirect `https://zapp.innotel.us/api/auth/callback`)
+  client `zapit`, redirect `https://zapp.innotel.tech/api/auth/callback`)
 - **Installable phone app (PWA)** — add ZapIt to an iPhone or Android home screen, with room-link sharing
 - **Customizable QR code** of your LAN address for one-scan phone pairing — point it at any
   link address with `QR_URL`
@@ -77,7 +77,7 @@ Full documentation — Authentik setup, env vars, the admin panel, CI, and tests
 ## 📚 Documentation
 
 - [`zapit/README.md`](zapit/README.md) — full app documentation (Authentik, env, admin, CI, tests)
-- [`deploy/README.md`](deploy/README.md) — production deployment (`zapit.innotel.us` + `zapp.innotel.us`)
+- [`deploy/README.md`](deploy/README.md) — production deployment (`zapit.innotel.tech` + `zapp.innotel.tech`)
 - [`docs/stack.md`](docs/stack.md) — platform role in the Innotel Platform Stack (TransferOps)
 
 ## 🏛️ Platform stack
@@ -92,8 +92,8 @@ storage (ONYX), identity (Authentik), or billing (Magnate). See
 
 ## Public instance
 
-The landing page runs at **[https://zapit.innotel.us](https://zapit.innotel.us)** and the
-transfer app runs at **[https://zapp.innotel.us](https://zapp.innotel.us)**. Open the app
+The landing page runs at **[https://zapit.innotel.tech](https://zapit.innotel.tech)** and the
+transfer app runs at **[https://zapp.innotel.tech](https://zapp.innotel.tech)**. Open the app
 from your phone and start zapping.
 
 ## Repository layout
