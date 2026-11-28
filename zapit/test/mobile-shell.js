@@ -53,7 +53,7 @@ function request(method, p, headers = {}) {
  * probe requests are stubbed out — this checks what the page does before it
  * talks to anyone.
  */
-async function loadShellPage(html) {
+async function loadShellPage(html, opts = {}) {
   const vc = new VirtualConsole();
   vc.on('jsdomError', () => {}); // a failed stub request is not the subject here
   const dom = new JSDOM(html, {
@@ -63,6 +63,17 @@ async function loadShellPage(html) {
     virtualConsole: vc,
     beforeParse(window) {
       window.fetch = async () => ({ ok: true, json: async () => ({ authEnabled: false }), text: async () => '' });
+      // Native plugins arrive over the Capacitor bridge. opts.writes stands one in
+      // and records what the page would have handed the device.
+      if (opts.writes) {
+        window.Capacitor = {
+          Plugins: {
+            Filesystem: {
+              writeFile: async (call) => { opts.writes.push(call); return { uri: `file:///documents/${call.path}` }; },
+            },
+          },
+        };
+      }
     },
   });
   await sleep(100); // let boot()'s awaits settle
@@ -147,6 +158,22 @@ async function main() {
       ok('the dead admin link stays gone too', !doc.getElementById('adminLink'));
     } finally {
       shell.window.close();
+    }
+
+    // A received file is kept through the Filesystem plugin: the WebView cannot
+    // download a blob: URL, so this is the only working save inside the app.
+    const writes = [];
+    const saver = await loadShellPage(html, { writes });
+    try {
+      const w = saver.window;
+      await w.__zapitSave(new w.Blob(['hello']), 'note.txt');
+      ok('a save in the shell calls the Filesystem plugin', writes.length === 1, `${writes.length} writeFile calls`);
+      ok('into the app Documents folder, under ZAPIT/', writes[0] && writes[0].path === 'ZAPIT/note.txt' && writes[0].directory === 'DOCUMENTS', JSON.stringify(writes[0] && { path: writes[0].path, directory: writes[0].directory }));
+      ok('with the file bytes base64-encoded', writes[0] && writes[0].data === 'aGVsbG8=', String(writes[0] && writes[0].data));
+      await w.__zapitSave(new w.Blob(['x']), '../../escape.txt');
+      ok('and a name cannot climb out of that folder', writes[1] && writes[1].path === 'ZAPIT/.._.._escape.txt', String(writes[1] && writes[1].path));
+    } finally {
+      saver.window.close();
     }
 
     const again = spawnSync(process.execPath, ['build.mjs'], { cwd: MOBILE, encoding: 'utf8' });
