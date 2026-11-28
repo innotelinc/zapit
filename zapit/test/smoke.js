@@ -64,11 +64,11 @@ function wsClient() {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`);
     const msgs = [];
-    const waiters = []; // { type, resolve, timer }
+    const waiters = []; // { match, resolve, timer }
     const binChunks = [];
 
     function dispatch(m) {
-      const i = waiters.findIndex((w) => !w.type || w.type === m.type);
+      const i = waiters.findIndex((w) => w.match(m));
       if (i !== -1) {
         const w = waiters.splice(i, 1)[0];
         clearTimeout(w.timer);
@@ -84,15 +84,18 @@ function wsClient() {
     });
     ws.on('open', () => resolve({
       ws, binChunks,
-      next: (type, timeout = 4000) => new Promise((res2, rej2) => {
-        const idx = msgs.findIndex((m) => !type || m.type === type);
+      // next(type, timeout, where?) — `where` narrows by content when the arrival
+      // order of two messages is the test's own race, not something to assert.
+      next: (type, timeout = 4000, where = null) => new Promise((res2, rej2) => {
+        const match = (m) => (!type || m.type === type) && (!where || where(m));
+        const idx = msgs.findIndex(match);
         if (idx !== -1) return res2(msgs.splice(idx, 1)[0]);
         const timer = setTimeout(() => {
           const i = waiters.findIndex((w) => w.resolve === res2);
           if (i !== -1) waiters.splice(i, 1);
           rej2(new Error(`timeout waiting for ${type || 'any message'}`));
         }, timeout);
-        waiters.push({ type, resolve: res2, timer });
+        waiters.push({ match, resolve: res2, timer });
       }),
       send: (obj) => ws.send(JSON.stringify(obj)),
       sendBin: (buf) => ws.send(buf, { binary: true }),
@@ -242,14 +245,15 @@ async function main() {
     const b = await wsClient();
     b.send({ type: 'join', room: 'test-room' });
     await b.next('joined');
+    // Both devices say hello as they open, so the server may handle either one
+    // first. Whichever loses that race is still 'device' at the time, and its
+    // peer-info arrives alongside the one carrying the real name — so wait for
+    // the message the assertion is actually about instead of for arrival order.
     a.send({ type: 'hello', name: 'sender' });
     b.send({ type: 'hello', name: 'receiver' });
-    const infoOnB = await b.next('peer-info');
+    const infoOnB = await b.next('peer-info', 4000, (m) => m.name === 'sender');
     ok('B learns about A (peer-info)', infoOnB.name === 'sender' && Number.isFinite(infoOnB.id));
-    // A gets one peer-info from its own hello (B not yet hello'd -> 'device') and
-    // a second one from B's hello ('receiver') — consume both
-    await a.next('peer-info');
-    const infoOnA = await a.next('peer-info');
+    const infoOnA = await a.next('peer-info', 4000, (m) => m.name === 'receiver');
     ok('A learns about B (peer-info)', infoOnA.name === 'receiver' && Number.isFinite(infoOnA.id));
 
     console.log('▶ binary file transfer through relay');
