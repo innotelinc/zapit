@@ -6,6 +6,10 @@ name: docker
 #   - push to main   → :main + :sha-<short>
 #   - tag v1.2.3     → :1.2.3, :1.2, :1, :latest (rolling)
 #   - pull requests  → build + tests only, no push
+#   - after a publish → the deployed origin is checked (deploy/check-live.sh):
+#     /privacy must serve the policy and /api/config must allow the iOS app's
+#     origin. The image being published is not the same thing as the host having
+#     pulled it, so this job is the one that notices.
 #
 # The first push creates the package as PRIVATE. To allow anonymous `docker pull`,
 # flip it to public: repo → Packages → zapit → Package settings.
@@ -107,3 +111,21 @@ jobs:
           echo "Published:"
           echo "${{ steps.meta.outputs.tags }}" | tr ' ' '\n' | sed 's/^/  - /'
           echo "Digest: ${{ steps.build.outputs.digest }}"
+
+  # Publishing an image does not deploy it: the app host pulls by hand. So the
+  # two things the App Store build needs are checked where they actually live —
+  # the running origin. A failure here means the host is behind (pull the
+  # current image) or its env lacks the app's origin (ZAPIT_CORS_ORIGINS), not
+  # that the build is broken; see deploy/README.md.
+  live:
+    name: deployed origin
+    runs-on: ubuntu-latest
+    needs: build
+    if: github.event_name != 'pull_request'
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: /privacy serves the policy and /api/config allows the app's origin
+        env:
+          LIVE_ORIGIN: ${{ vars.ZAPIT_LIVE_ORIGIN || 'https://zapp.innotel.tech' }}
+        run: bash deploy/check-live.sh "$LIVE_ORIGIN" 3 20
