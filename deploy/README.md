@@ -105,6 +105,15 @@ Files in this directory:
 6. **Lock it down (optional)** — flip **Require Authentik login** at
    `https://zapp.innotel.us/admin`. The state persists on the `zapit-data` volume.
 
+## App Store privacy policy
+
+The app answers `/privacy` from `zapit/public/privacy.html` — `/privacy/` and
+`/privacy.html` reach the same file. That URL is the App Store listing's
+privacy-policy field, so it has to keep working across image bumps;
+`zapit/test/smoke.js` fails if the route falls back to the app shell. A policy
+edit is a change to that file, and it only reaches the store after a new release
+tag is cut and pulled here.
+
 ## QR code customization
 
 Set `QR_URL` in `.env` to change the link address the QR code on the page encodes —
