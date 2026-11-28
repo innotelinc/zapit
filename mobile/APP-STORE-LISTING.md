@@ -156,6 +156,63 @@ Questions about this policy:
 https://github.com/innotelinc/zapit/issues
 ```
 
+## App Review notes
+
+Paste into App Store Connect → App Review Information → **Notes**. The field allows
+4,000 characters; this draft is about 1,900. It exists because a reviewer has one
+device and ZAPIT needs two, so the second screen is our public web build — the
+same page, no install.
+
+```text
+ZAPIT needs two screens to show a transfer, and App Review has one, so please pair
+the app with our public web build in a desktop browser. Neither side has a login,
+an account, or anything to purchase.
+
+PAIR
+1. Open the app. In the "Room code" field, type: appreview-01
+2. Tap Pair.
+3. On a desktop browser, open: https://zapp.innotel.tech/?room=appreview-01
+The page fills in that code and pairs on load, so both screens show the same room.
+
+SEND FROM THE APP
+4. In the app, tap "browse" under "Drop files or folders here" and pick any photo
+   or file.
+5. It appears in the browser as a transfer row with progress; when it completes,
+the browser offers Save.
+
+SEND FROM THE BROWSER TO THE APP
+6. On the desktop page, drop a file onto "Drop files or folders here" (or click
+   "browse").
+7. It appears in the app as a row with a checkmark and its size. Keeping the file
+is not needed for this check; the transfer itself completing is the behaviour to
+confirm.
+
+ZINGS (short text, same connection)
+8. Type a line in the box next to "Zap a Zing" on either side and tap "Zap it";
+it appears in "Received zings appear here" on the other side.
+
+WHAT TO EXPECT
+- No sign-in, account, subscription or in-app purchase exists anywhere in the app.
+- The only permission prompt is the iOS file picker, triggered by your own taps.
+- The QR code in the app encodes a local-network address and is not used here.
+- The footer on each screen reads "mode: p2p" when the two devices connected
+directly, or "mode: relay" when the network blocked that and the transfer went
+through our server as the designed fallback. Both modes transfer files; relayed
+data is passed through in memory and not stored.
+- iPhone and iPad run the same universal build; the steps are identical.
+
+Privacy policy: https://zapp.innotel.tech/privacy
+Support: https://github.com/innotelinc/zapit/issues
+```
+
+One path these notes deliberately do not describe as working end to end: saving a
+received file **inside** the app. Tapping Save builds a `blob:` download, and
+`WKWebView` has no download handler in this shell (`@capacitor/ios` 7.6.11
+implements no `WKDownloadDelegate`, and WebKit does not support `blob:` URLs with
+the `download` attribute — [webkit.org bug 216918](https://bugs.webkit.org/show_bug.cgi?id=216918)).
+Confirm or fix that in the device pass before submitting; the notes leave the
+step out rather than promise a save that may not happen.
+
 ## Still owner-only
 
 Not copy, and deliberately not invented here: the **price** (free is still a
