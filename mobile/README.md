@@ -13,6 +13,7 @@ shell, paired with the server so two devices still find each other.
 | Minimum iOS | 15.0 |
 | Display name | `ZAPIT` (`CFBundleDisplayName`) |
 | Server | `https://zapp.innotel.tech` |
+| Privacy policy | `https://zapp.innotel.tech/privacy` |
 
 ## Why the UI is bundled
 
@@ -122,10 +123,12 @@ So it is one browser step in App Store Connect → **Apps** → **+** → **New 
 | User Access | Full Access |
 
 Then, under **App Information**: primary category **Utilities**, a **Free**
-price, and the required privacy policy URL — a version cannot be submitted
-before those exist. The subtitle, description, keywords, URLs and the App
-Privacy answers are written out for copy-paste in
-[APP-STORE-LISTING.md](APP-STORE-LISTING.md).
+price, and the privacy policy URL `https://zapp.innotel.tech/privacy` — a
+version cannot be submitted before those exist. That page is
+`zapit/public/privacy.html`, served at `/privacy` by the app's own process, so a
+policy change is an edit to that file and not to the store form. The subtitle,
+description, keywords, URLs and the App Privacy answers are written out for
+copy-paste in [APP-STORE-LISTING.md](APP-STORE-LISTING.md).
 
 The store name and the home-screen name differ on purpose. `ZAPIT` was not
 available as an App Store name, so the listing carries the category instead,

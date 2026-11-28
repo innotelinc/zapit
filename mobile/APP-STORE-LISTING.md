@@ -17,7 +17,7 @@ with a limit are listed. Text in `<angle brackets>` is the owner's to supply.
 | Keywords | 100 | `file transfer,send files,airdrop,p2p,webrtc,share files,zip,files,wifi,nearby,direct` |
 | Support URL | — | `https://zapp.innotel.tech/` |
 | Marketing URL | — | `https://zapp.innotel.tech/` (optional) |
-| Privacy Policy URL | — | required — see [Privacy policy](#privacy-policy) |
+| Privacy Policy URL | — | `https://zapp.innotel.tech/privacy` |
 | Version | — | `1.0` |
 | Copyright | — | `<year and rights holder, e.g. 2026 Innotel>` |
 
@@ -92,15 +92,17 @@ those means updating both this form and `PrivacyInfo.xcprivacy`.
 
 ## Privacy policy
 
-The URL is mandatory even for an app that collects nothing, and the repository
-does not host a policy yet. The text below is written for this build — publish it
-at a public https address (a page on the site that serves the app is the natural
-place) and paste that URL into the listing. Contact details are the owner's.
+The URL is mandatory even for an app that collects nothing, and it is live:
+`https://zapp.innotel.tech/privacy` is `zapit/public/privacy.html`, served at
+`/privacy` by the same process that serves the app. Editing the policy is an
+edit to that file — the listing only holds the address. The text below is what
+that page publishes, kept here so a change to one is a reminder to change the
+other.
 
 ```markdown
 # ZAPIT File Transfer — Privacy Policy
 
-Last updated: <date>
+Last updated: 28 November 2026
 
 ZAPIT File Transfer ("ZAPIT") moves files between devices you control. This
 policy explains what the app does with your information. In short: it collects
@@ -150,7 +152,8 @@ with a new date.
 
 ## Contact
 
-Questions about this policy: <support email address>
+Questions about this policy:
+https://github.com/innotelinc/zapit/issues
 ```
 
 ## Still owner-only
