@@ -2,8 +2,8 @@
 
 Public domains:
 
-- Landing page: `https://zapit.innotel.us`
-- Transfer app: `https://zapp.innotel.us`
+- Landing page: `https://zapit.innotel.tech`
+- Transfer app: `https://zapp.innotel.tech`
 
 Reverse proxy: **Nginx Proxy Manager (NPM)**, running on its **own host** (e.g.
 `192.168.1.46`, admin UI at `http://192.168.1.46:81`). NPM owns public ports 80/443
@@ -40,6 +40,7 @@ Files in this directory:
    ```bash
    ZAPIT_TAG=latest                          # optional: pin a release, e.g. 1.4.1
    ADMIN_PASSWORD=<your-admin-secret>
+   PUBLIC_URL=https://zapp.innotel.tech        # optional: canonical origin (the compose default)
    ZAPIT_CORS_ORIGINS=capacitor://localhost  # required for the App Store build
    AUTHENTIK_BASE_URL=https://<your-authentik-host>   # only if you use SSO
    AUTHENTIK_CLIENT_ID=zapit
@@ -48,8 +49,8 @@ Files in this directory:
    No `NPM_NETWORK` is needed — zapit is reached over the LAN, not a shared
    docker network.
 
-2. **DNS** — both `zapit.innotel.us` and `zapp.innotel.us` must resolve to the
-   **NPM host** (in the innotel setup the wildcard `*.innotel.us` record already
+2. **DNS** — both `zapit.innotel.tech` and `zapp.innotel.tech` must resolve to the
+   **NPM host** (in the innotel setup the wildcard `*.innotel.tech` record already
    covers every subdomain, so there is nothing to add).
 
 3. **Up** (on the app host):
@@ -79,8 +80,8 @@ Files in this directory:
 
    | Domain | Scheme | Forward host | Port | WebSockets |
    | --- | --- | --- | ---: | --- |
-   | `zapit.innotel.us` | `http` | `<app-host LAN IP>` | `8080` | Off |
-   | `zapp.innotel.us` | `http` | `<app-host LAN IP>` | `5150` | **On** |
+   | `zapit.innotel.tech` | `http` | `<app-host LAN IP>` | `8080` | Off |
+   | `zapp.innotel.tech` | `http` | `<app-host LAN IP>` | `5150` | **On** |
 
    Enable **Block Common Exploits** on both. Request separate Let's Encrypt
    certificates for both domains and enable Force SSL / HTTP/2.
@@ -92,11 +93,11 @@ Files in this directory:
      `POST /api/nginx/certificates` (schema allows only `letsencrypt_agree`
      and `dns_challenge`) — the account default email is used.
 
-   Both domains should now be live. The QR code on the app advertises `zapp.innotel.us`
+   Both domains should now be live. The QR code on the app advertises `zapp.innotel.tech`
    by default through `PUBLIC_URL` and `QR_URL`.
 
 5. **Authentik** (only if you use SSO) — apply the blueprint once (either way):
-   - `https://zapp.innotel.us/admin` → *Download blueprint YAML* → paste into
+   - `https://zapp.innotel.tech/admin` → *Download blueprint YAML* → paste into
      Authentik under **Customize → Blueprints → Create**, or
    - mount `zapit/authentik/blueprint.yaml` into the authentik worker as `/blueprints/zapit.yaml`.
 
@@ -104,7 +105,7 @@ Files in this directory:
    (`ZAPIT_CLIENT_ID` on authentik; default `zapit`).
 
 6. **Lock it down (optional)** — flip **Require Authentik login** at
-   `https://zapp.innotel.us/admin`. The state persists on the `zapit-data` volume.
+   `https://zapp.innotel.tech/admin`. The state persists on the `zapit-data` volume.
 
 ## App Store privacy policy
 
@@ -150,10 +151,14 @@ handy when you want the QR to point at a different join URL (a vanity domain, a
 reverse-proxy entry, a specific room) than the canonical `PUBLIC_URL`:
 
 ```bash
-QR_URL=https://zapp.innotel.us/?room=zap-421
+QR_URL=https://zapp.innotel.tech/?room=zap-421
 ```
 
 When unset, the QR encodes `PUBLIC_URL` (or the LAN URL on plain local runs).
+`PUBLIC_URL` itself defaults to `https://zapp.innotel.tech` in
+`docker-compose.prod.yml` and is overridable from `.env` the same way — it moves the
+QR target and the OIDC redirect URI together, so only set it if the app lives
+somewhere else.
 
 ## Updates
 
