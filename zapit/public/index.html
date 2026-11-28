@@ -402,6 +402,15 @@
   const drop = $('drop'), fileInput = $('file'), dirInput = $('dir'), transfersEl = $('transfers');
 
   const IS_SIM = typeof window !== 'undefined' && window.zapitSim === true;
+  /* The App Store build ships this page inside the app, so the page's own origin
+     is capacitor://localhost — not the server. Everything that needs the server
+     (config, QR/LAN info, sign-in, and the signaling socket) goes through
+     API_ORIGIN: the shell injects window.ZAPIT_API_ORIGIN, and on the web it is
+     just the page's own origin, so nothing changes there. */
+  const API_ORIGIN = (typeof window !== 'undefined' && window.ZAPIT_API_ORIGIN
+    ? String(window.ZAPIT_API_ORIGIN)
+    : location.origin).replace(/\/+$/, '');
+  const IS_NATIVE_SHELL = typeof window !== 'undefined' && !!window.ZAPIT_API_ORIGIN;
   const WS_CHUNK = IS_SIM ? 64 * 1024 : 256 * 1024; // bytes per relayed chunk
   const DC_CHUNK  = IS_SIM ? 64 * 1024 : 16 * 1024; // bytes per WebRTC message
   const DC_BUF_MAX = 4 * 1024 * 1024;               // dc.bufferedAmount high-water mark
@@ -780,8 +789,9 @@
     refreshQr(); // QR now points at ?room=<code> so scans join directly
 
     disconnectWS();
-    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    ws = new WebSocket(`${proto}://${location.host}/ws`);
+    const api = new URL(API_ORIGIN);
+    const proto = api.protocol === 'https:' ? 'wss' : 'ws';
+    ws = new WebSocket(`${proto}://${api.host}/ws`);
 
     ws.onopen = () => ws.send(JSON.stringify({ type: 'join', room: r }));
     ws.onmessage = (ev) => {
@@ -992,7 +1002,7 @@
 
   function roomShareUrl() {
     const selected = sanitizeRoom(roomEl.value);
-    const shareUrl = new URL(location.href);
+    const shareUrl = new URL(`${API_ORIGIN}/`);
     shareUrl.search = selected ? `?room=${encodeURIComponent(selected)}` : '';
     shareUrl.hash = '';
     return shareUrl.toString();
@@ -1006,7 +1016,7 @@
   async function refreshQr() {
     const r = sanitizeRoom(roomEl.value);
     try {
-      const res = await fetch(`/api/lan${r ? `?room=${encodeURIComponent(r)}` : ''}`);
+      const res = await fetch(`${API_ORIGIN}/api/lan${r ? `?room=${encodeURIComponent(r)}` : ''}`);
       const lan = await res.json();
       $('qr').src = lan.qr;
       const qrAddr = lan.qrUrl || (lan.addresses.length ? lan.addresses[0].url : lan.selfUrl);
@@ -1019,7 +1029,7 @@
 
   // iOS/iPadOS never fire beforeinstallprompt — the only install path is
   // Safari's Share → Add to Home Screen, so surface the button and explain it.
-  if (isIOS && !inStandaloneApp) {
+  if (isIOS && !inStandaloneApp && !IS_NATIVE_SHELL) {
     installBtn.classList.add('visible');
     installBtn.title = 'Add ZapIt to your Home Screen';
     installBtn.setAttribute('aria-label', 'Install ZapIt — see how to add it to your Home Screen');
@@ -1060,7 +1070,7 @@
     }
   };
   if (navigator.share || navigator.clipboard) shareBtn.classList.add('visible');
-  if ('serviceWorker' in navigator && !IS_SIM) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && !IS_SIM && !IS_NATIVE_SHELL) navigator.serviceWorker.register('/sw.js').catch(() => {});
 
   $('randBtn').onclick = () => { roomEl.value = randomCode(); connect(); };
   $('joinBtn').onclick = () => connect();
@@ -1070,16 +1080,26 @@
   roomEl.addEventListener('input', () => { roomEl.value = roomEl.value.toUpperCase(); scheduleQr(); });
 
   async function boot() {
+    // The store build has no admin panel: /admin is the operator's surface in a
+    // browser, not something to hand a phone. Drop the footer link with its
+    // separator so the app shows no dead entry.
+    if (IS_NATIVE_SHELL) {
+      const link = $('adminLink');
+      if (link) {
+        if (link.previousSibling) link.previousSibling.remove();
+        link.remove();
+      }
+    }
     try {
-      const cfg = await fetch('/api/config').then((r) => r.json());
+      const cfg = await fetch(`${API_ORIGIN}/api/config`).then((r) => r.json());
       const b = $('authBadge');
       if (cfg.authEnabled && cfg.authenticated) {
         b.classList.remove('hidden'); b.classList.add('ok');
         b.innerHTML = `${cfg.user.name || cfg.user.email} · <a href="#" id="logout">log out</a>`;
-        $('logout').onclick = async (e) => { e.preventDefault(); await fetch('/api/auth/logout', { method: 'POST' }); location.reload(); };
+        $('logout').onclick = async (e) => { e.preventDefault(); await fetch(`${API_ORIGIN}/api/auth/logout`, { method: 'POST', credentials: 'include' }); location.reload(); };
       } else if (cfg.authEnabled && cfg.oidcConfigured) {
         b.classList.remove('hidden');
-        b.innerHTML = `<a href="/api/auth/start">Sign in with Authentik</a>`;
+        b.innerHTML = `<a href="${API_ORIGIN}/api/auth/start">Sign in with Authentik</a>`;
       }
     } catch {}
     refreshQr(); // room-aware: picks up any code already in the field (url/saved)
