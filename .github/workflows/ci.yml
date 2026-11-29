@@ -19,6 +19,38 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # web/landing is published from the nginx image built by
+      # web/landing/Dockerfile, so a file the page loads and the image forgets to
+      # COPY is a 404 on zapit.innotel.tech while every other check stays green —
+      # which is how the landing theme went missing. Compare the page's local
+      # href/src references with what the Dockerfile copies; a wildcard COPY
+      # means the whole directory is in and the check is moot.
+      - name: Landing image carries the page's assets
+        run: |
+          set -euo pipefail
+          cd web/landing
+          copied="$(awk '/^COPY[[:space:]]/ { for (i = 2; i < NF; i++) if ($i !~ /^--/) print $i }' Dockerfile | sed 's#^\./##')"
+          if grep -qxE '\.|\*' <<<"$copied"; then
+            echo "Dockerfile copies the whole directory; every reference is covered."
+            exit 0
+          fi
+          refs="$(grep -oE '(href|src)[[:space:]]*=[[:space:]]*"[^"]+"' index.html | sed -E 's/^[^"]*"//; s/"$//' || true)"
+          status=0
+          while IFS= read -r ref; do
+            [ -n "$ref" ] || continue
+            case "$ref" in
+              ''|'#'*|http://*|https://*|//*|data:*|mailto:*|javascript:*) continue ;;
+            esac
+            asset="${ref%%[?#]*}"
+            asset="${asset#/}"
+            [ -n "$asset" ] || continue
+            if ! grep -qxF -- "$asset" <<<"$copied"; then
+              echo "::error file=web/landing/index.html::$ref is referenced but web/landing/Dockerfile does not COPY it"
+              status=1
+            fi
+          done <<<"$refs"
+          exit "$status"
+
       - uses: actions/setup-node@v7
         with:
           node-version: 24
