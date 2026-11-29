@@ -55,6 +55,46 @@ jobs:
         working-directory: zapit
         run: node test/browser-sim.js
 
+  # ci.yml proves web/landing/Dockerfile COPYs every asset index.html loads. It
+  # cannot see a COPY that lands at the wrong path, so the image is built and
+  # served here and each response is compared with the file in the repository.
+  landing:
+    name: landing image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build the landing image
+        run: docker build --tag zapit-landing:ci web/landing
+
+      - name: The built image serves / and the page's theme files
+        run: |
+          set -euo pipefail
+          docker run --detach --name zapit-landing --publish 8080:80 zapit-landing:ci
+          trap 'docker rm --force zapit-landing >/dev/null 2>&1 || true' EXIT
+          for _ in $(seq 1 30); do
+            if curl --fail --silent --output /dev/null http://127.0.0.1:8080/; then break; fi
+            sleep 1
+          done
+          status=0
+          set -- / index.html /unity-theme.css unity-theme.css /unity-theme.js unity-theme.js
+          while [ "$#" -gt 0 ]; do
+            path="$1"
+            file="$2"
+            shift 2
+            if ! curl --fail --silent "http://127.0.0.1:8080${path}" --output /tmp/served; then
+              echo "::error file=web/landing/Dockerfile::${path} is not served by the built image"
+              status=1
+            elif ! cmp --silent /tmp/served "web/landing/${file}"; then
+              echo "::error file=web/landing/Dockerfile::${path} is served, but not as web/landing/${file}"
+              status=1
+            fi
+          done
+          if [ "$status" -ne 0 ]; then
+            docker logs zapit-landing || true
+          fi
+          exit "$status"
+
   build:
     name: build & push
     runs-on: ubuntu-latest
