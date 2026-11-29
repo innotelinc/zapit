@@ -57,7 +57,9 @@ jobs:
 
   # ci.yml proves web/landing/Dockerfile COPYs every asset index.html loads. It
   # cannot see a COPY that lands at the wrong path, so the image is built and
-  # served here and each response is compared with the file in the repository.
+  # served here and every path the page references is compared with the file in
+  # the repository. The paths come from the page itself, as in ci.yml, so an
+  # asset added later is served and compared without editing this job.
   landing:
     name: landing image
     runs-on: ubuntu-latest
@@ -67,7 +69,7 @@ jobs:
       - name: Build the landing image
         run: docker build --tag zapit-landing:ci web/landing
 
-      - name: The built image serves / and the page's theme files
+      - name: The built image serves / and every asset the page loads
         run: |
           set -euo pipefail
           docker run --detach --name zapit-landing --publish 8080:80 zapit-landing:ci
@@ -76,17 +78,31 @@ jobs:
             if curl --fail --silent --output /dev/null http://127.0.0.1:8080/; then break; fi
             sleep 1
           done
+          # Take the paths from the page the way ci.yml does, so a new href/src
+          # is fetched here too instead of a hand-kept list going stale. / is the
+          # page itself, which nothing in it points at.
+          refs="$(grep -oE '(href|src)[[:space:]]*=[[:space:]]*"[^"]+"' web/landing/index.html | sed -E 's/^[^"]*"//; s/"$//' || true)"
+          set -- / index.html
+          while IFS= read -r ref; do
+            [ -n "$ref" ] || continue
+            case "$ref" in
+              ''|'#'*|http://*|https://*|//*|data:*|mailto:*|javascript:*) continue ;;
+            esac
+            asset="${ref%%[?#]*}"
+            asset="${asset#/}"
+            [ -n "$asset" ] || continue
+            set -- "$@" "/${asset}" "$asset"
+          done <<<"$refs"
           status=0
-          set -- / index.html /unity-theme.css unity-theme.css /unity-theme.js unity-theme.js
           while [ "$#" -gt 0 ]; do
             path="$1"
-            file="$2"
+            file="web/landing/$2"
             shift 2
             if ! curl --fail --silent "http://127.0.0.1:8080${path}" --output /tmp/served; then
               echo "::error file=web/landing/Dockerfile::${path} is not served by the built image"
               status=1
-            elif ! cmp --silent /tmp/served "web/landing/${file}"; then
-              echo "::error file=web/landing/Dockerfile::${path} is served, but not as web/landing/${file}"
+            elif ! cmp --silent /tmp/served "$file"; then
+              echo "::error file=web/landing/Dockerfile::${path} is served, but not as ${file}"
               status=1
             fi
           done
