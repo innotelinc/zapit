@@ -156,6 +156,57 @@ override shows up immediately. Check in this order:
 
 The UI is not evidence. The loaded `proxy_pass` and the response size are.
 
+## Rotating the admin password
+
+`zapit` resolves the admin password at boot in this order — the first one that is
+set wins:
+
+1. `data/config.json` → `adminPasswordHash` (a sha256 hex string). An operator
+   override, and the only thing that beats the environment.
+2. `ADMIN_PASSWORD` from the environment, hashed at boot.
+3. `state.json` → `adminPasswordHash`, consulted **only** when neither of the
+   above produced a hash.
+
+`state.json` never overrides the environment, so replacing `ADMIN_PASSWORD` and
+recreating the container rotates the password without touching the `zapit-data`
+volume. The old password cannot be read back out of the app: only its sha256 is
+stored.
+
+On the Coolify deployment:
+
+1. Set `ADMIN_PASSWORD` on the application — the production **and** preview
+   entries, so they cannot drift apart — then redeploy. The container has to be
+   recreated; a plain restart keeps the environment it booted with.
+2. Check that nothing overrides it:
+
+   ```bash
+   docker exec <zapit-container> sh -c 'ls -la /data; cat /data/config.json 2>/dev/null'
+   ```
+
+   A `config.json` there wins over the environment, so delete it before
+   expecting the env value to take effect.
+3. Confirm the running container accepts the configured password, without ever
+   printing it — this asks the app with its own environment value:
+
+   ```bash
+   docker exec <zapit-container> node -e '
+     const pw = process.env.ADMIN_PASSWORD || "";
+     require("http").request({ host: "127.0.0.1", port: 5150, path: "/api/admin/login",
+       method: "POST", headers: { "Content-Type": "application/json" } },
+       (r) => console.log("login with configured password:", r.statusCode))
+       .end(JSON.stringify({ password: pw }));'
+   ```
+
+   `200` means the app accepts it, `403` means a different hash is in force (go
+   back to step 2), `409` means no password is configured at all.
+4. Store the new value where a human can retrieve it — the app keeps only the
+   hash — and update anything else that referenced the old one.
+
+The same password is what `/admin` accepts in its login form and what
+`Authorization: Bearer <password>` accepts on the admin API, so rotating it
+invalidates neither sessions already issued through Authentik nor the kill-switch
+state.
+
 ## How the hosts were identified
 
 From a container running on the Coolify host, `GET /api/config` was requested on
