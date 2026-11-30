@@ -16,6 +16,10 @@ name: Mobile (iOS)
 # Optional, and worth setting before the first upload:
 #   IOS_DIST_P12                 base64 of the team's Apple Distribution .p12
 #   IOS_DIST_P12_PASSWORD        the password that .p12 was exported with
+#
+# Either naming is accepted. The copy from innotelinc/sage writes ASC_KEY_ID,
+# ASC_ISSUER_ID and ASC_PRIVATE_KEY; the APP_STORE_CONNECT_* names work too, and
+# each value falls back to the other name when only one is set.
 # The key must have the Admin (or Account Holder) role: cloud signing manages
 # distribution signing only for those, and an App Manager key archives and then
 # fails the export with "Cloud signing permission error". A Team Key's role is
@@ -52,8 +56,10 @@ jobs:
     # Secrets cannot be tested in a step `if:`; hoist what the `if:` gates read
     # into env and test that instead.
     env:
-      ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
-      ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID || secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID || secrets.ASC_ISSUER_ID }}
+      ASC_P8: ${{ secrets.APP_STORE_CONNECT_KEY_P8 || secrets.ASC_PRIVATE_KEY }}
       DIST_P12: ${{ secrets.IOS_DIST_P12 }}
       DIST_P12_PASSWORD: ${{ secrets.IOS_DIST_P12_PASSWORD }}
     defaults:
@@ -132,13 +138,10 @@ jobs:
         run: pod install --repo-update
 
       - name: Write App Store Connect key
-        if: env.ASC_KEY_ID != ''
-        env:
-          KEY_P8: ${{ secrets.APP_STORE_CONNECT_KEY_P8 }}
-          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+        if: env.ASC_KEY_ID != '' && env.ASC_P8 != ''
         run: |
           mkdir -p "$RUNNER_TEMP/asc"
-          printf '%s' "$KEY_P8" > "$RUNNER_TEMP/asc/AuthKey_${KEY_ID}.p8"
+          printf '%s' "$ASC_P8" > "$RUNNER_TEMP/asc/AuthKey_${ASC_KEY_ID}.p8"
 
       # Import the team's existing distribution identity into a throwaway
       # keychain, so the export signs with a certificate the account already has
@@ -172,9 +175,6 @@ jobs:
 
       - name: Archive
         env:
-          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
-          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
           VERSION: ${{ steps.version.outputs.version }}
           BUILD: ${{ steps.version.outputs.build }}
         working-directory: mobile/ios/App
@@ -190,8 +190,9 @@ jobs:
           # asks Apple for a *development* profile for the app target, and one
           # needs a registered device. A runner has none. Distribution signing
           # belongs to the export, which asks for an App Store profile — one
-          # with no device list — and can create the certificate from the key.
-          if [ -n "${KEY_ID:-}" ] && [ -n "${ISSUER_ID:-}" ] && [ -f "$RUNNER_TEMP/asc/AuthKey_${KEY_ID}.p8" ]; then
+          # with no device list — and signs with the imported identity when
+          # there is one, otherwise with a certificate it creates from the key.
+          if [ -n "${ASC_KEY_ID:-}" ] && [ -n "${ASC_ISSUER_ID:-}" ] && [ -f "$RUNNER_TEMP/asc/AuthKey_${ASC_KEY_ID}.p8" ]; then
             echo "::notice::archiving unsigned; the export step applies App Store signing"
             args+=(CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGNING_IDENTITY="")
           else
@@ -204,10 +205,6 @@ jobs:
       # export Xcode already does, so TestFlight needs no altool/Transporter step.
       - name: Export ipa
         if: steps.upload.outputs.value == 'true'
-        env:
-          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
-          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
         working-directory: mobile/ios/App
         run: |
           if [ -n "${DIST_P12:-}" ]; then
@@ -231,9 +228,9 @@ jobs:
                 -exportPath "$RUNNER_TEMP/export"
                 -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist"
                 -allowProvisioningUpdates
-                -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey_${KEY_ID}.p8"
-                -authenticationKeyID "$KEY_ID"
-                -authenticationKeyIssuerID "$ISSUER_ID")
+                -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey_${ASC_KEY_ID}.p8"
+                -authenticationKeyID "$ASC_KEY_ID"
+                -authenticationKeyIssuerID "$ASC_ISSUER_ID")
           xcodebuild "${args[@]}"
 
       # With `destination=upload` Xcode writes no .ipa, so a missing export
