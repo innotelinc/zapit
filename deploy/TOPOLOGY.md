@@ -120,6 +120,42 @@ Before step 3, rollback is pure NPM: point the two proxy hosts back at
 `.22:5150` and `.22:8080`. After step 3 that stack is gone, so rollback means
 redeploying the compose stack there, or fixing forward on `.85`.
 
+## When an NPM change does not take effect
+
+Symptom: a proxy host was edited to point at `192.168.1.85`, saved, and the public
+origin still answers from `.22`. Establish that first — this needs no LAN access:
+
+```bash
+curl -s -o /dev/null -w '%{size_download}\n' https://zapp.innotel.tech/api/config
+#  96 -> .22, the old build (body carries "version":"2.0.0")
+# 127 -> .85, the current build (no version field)
+```
+
+Then read what nginx actually loaded, not what the UI shows. On the NPM host:
+
+```bash
+docker exec <npm-container> sh -c "grep -rn 'zapp.innotel.tech' -A4 /data/nginx/proxy_host/*.conf"
+```
+
+Each server block prints with its `proxy_pass`, so a duplicate host or an
+override shows up immediately. Check in this order:
+
+1. **How many hosts answer for the domain.** Two proxy hosts with the same
+   `Domain Names` is legal; nginx serves the first matching `server_name`, so an
+   edit to the second one changes nothing.
+2. **Custom locations.** A location for `/` carries its own forward host and port
+   and overrides the Details tab.
+3. **Advanced.** A hard-coded `proxy_pass http://192.168.1.22:5150;` wins over
+   Forward Hostname/Port. A custom `add_header X-Served-By $host;` is a sign the
+   tab is in use: that header appears on the public response and on nothing `.22`
+   or `.85` serve directly.
+4. **The save landed.** Reopen the entry. NPM tests and reloads on save, and a
+   failed `nginx -t` leaves the previous config running.
+5. **The right NPM.** A second proxy publishing 80/443 answers for the same names;
+   `docker ps` on the proxy host should show a single container holding those ports.
+
+The UI is not evidence. The loaded `proxy_pass` and the response size are.
+
 ## How the hosts were identified
 
 From a container running on the Coolify host, `GET /api/config` was requested on
