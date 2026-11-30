@@ -298,13 +298,41 @@ function lanAddresses(port) {
 
 const oidcAuthRequests = new Map(); // state -> { verifier, next, exp }
 
-function oidcUrls(base, slug) {
-  return {
+// Endpoints come from the provider's discovery document. Authentik serves
+// authorize/token/userinfo only at the shared /application/o/... paths and
+// keeps end-session per application, so hard-coding a per-slug layout breaks
+// every request with a 404. The function stays async-safe for callers and falls
+// back to the old per-slug shape if discovery is unavailable at boot.
+const oidcDiscoveryCache = new Map(); // `${base}|${slug}` -> { urls, exp }
+
+async function oidcUrls(base, slug) {
+  const key = `${base}|${slug}`;
+  const hit = oidcDiscoveryCache.get(key);
+  if (hit && hit.exp > Date.now()) return hit.urls;
+  const fallback = {
     auth: `${base}/application/o/${encodeURIComponent(slug)}/authorize`,
     token: `${base}/application/o/${encodeURIComponent(slug)}/token`,
     userinfo: `${base}/application/o/${encodeURIComponent(slug)}/userinfo`,
     logout: `${base}/application/o/${encodeURIComponent(slug)}/end-session`,
   };
+  try {
+    const res = await fetch(`${base}/application/o/${encodeURIComponent(slug)}/.well-known/openid-configuration`, {
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) throw new Error(`discovery HTTP ${res.status}`);
+    const d = await res.json();
+    const urls = {
+      auth: d.authorization_endpoint || fallback.auth,
+      token: d.token_endpoint || fallback.token,
+      userinfo: d.userinfo_endpoint || fallback.userinfo,
+      logout: d.end_session_endpoint || fallback.logout,
+    };
+    oidcDiscoveryCache.set(key, { urls, exp: Date.now() + 60 * 60 * 1000 });
+    return urls;
+  } catch (e) {
+    console.error('[zapit] OIDC discovery failed, using per-app fallback:', e.message);
+    return fallback;
+  }
 }
 
 async function oidcToken(tokenUrl, body) {
@@ -459,7 +487,7 @@ const server = http.createServer(async (req, res) => {
     /* ---- OIDC flow ---- */
     if (p === '/api/auth/start' && req.method === 'GET') {
       if (!state.oidc) return send(res, 400, { error: 'Authentik is not configured' });
-      const u = oidcUrls(state.oidc.baseUrl, state.oidc.slug);
+      const u = await oidcUrls(state.oidc.baseUrl, state.oidc.slug);
       const verifier = b64url(crypto.randomBytes(48));
       const challenge = b64url(crypto.createHash('sha256').update(verifier).digest());
       const st = randomId(24);
@@ -490,7 +518,7 @@ const server = http.createServer(async (req, res) => {
       if (!code || !entry) return send(res, 400, 'Missing code/state');
       oidcAuthRequests.delete(st);
       if (entry.exp < Date.now()) return send(res, 400, 'Login expired, try again');
-      const u = oidcUrls(state.oidc.baseUrl, state.oidc.slug);
+      const u = await oidcUrls(state.oidc.baseUrl, state.oidc.slug);
       const body = {
         grant_type: 'authorization_code',
         code,
