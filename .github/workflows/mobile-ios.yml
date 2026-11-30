@@ -8,7 +8,7 @@ name: Mobile (iOS)
 # workspace — the same steps mobile/README.md gives a Mac, done on a runner.
 #
 # Needs, from repository secrets:
-#   APPLE_TEAM_ID                10-character Apple developer team id
+#   APPLE_TEAM_ID                10-character Apple Developer team id
 #   APP_STORE_CONNECT_KEY_ID     App Store Connect API key id
 #   APP_STORE_CONNECT_ISSUER_ID  API key issuer id
 #   APP_STORE_CONNECT_KEY_P8     the .p8 contents
@@ -98,7 +98,7 @@ jobs:
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
             VERSION="${GITHUB_REF_NAME#v}"
           else
-            VERSION="$(node -p "require('./package.json').version')"
+            VERSION="$(node -p "require('./package.json').version")"
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "build=${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
