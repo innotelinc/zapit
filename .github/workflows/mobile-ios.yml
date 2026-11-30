@@ -179,7 +179,7 @@ jobs:
           }
           const app = (JSON.parse(body).data ?? []).find((entry) => entry.attributes?.bundleId === bundleId);
           if (!app) {
-            console.error(`::error::No App Store Connect record for ${bundleId}. Create it under My Apps before uploading, or the upload fails with \"No suitable application records were found\".`);
+            console.error(`::error::No App Store Connect record for ${bundleId} — create it under My Apps before uploading, or the upload fails with 'No suitable application records were found'.`);
             process.exit(1);
           }
           console.log(`ok   App Store Connect record: ${app.attributes.name} (${app.attributes.bundleId}) state=${app.attributes.appStoreState ?? 'unknown'}`);
