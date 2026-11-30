@@ -1,9 +1,10 @@
 # Deploy topology (verified 2026-11-30)
 
 The rest of this directory describes the Docker Compose stack. What actually
-runs today is a **Coolify project on a different machine**, and the public
-domains still point at the old one. This page records what is where, because
-`deploy/README.md` alone will lead you to the wrong host.
+runs today is a **Coolify project on `192.168.1.85`**. `zapp.innotel.tech` was cut
+over to it on 2026-11-30; `zapit.innotel.tech` was still answered by the old
+compose stack on `192.168.1.22` at the time of writing. This page records what is
+where, because `deploy/README.md` alone will lead you to the wrong host.
 
 ## Where each piece runs
 
@@ -12,21 +13,23 @@ domains still point at the old one. This page records what is where, because
 | Coolify | `192.168.1.85` | its built-in `localhost` server; project `zapit`, environment `production` |
 | `zapit` application | `192.168.1.85:5150` | image `ghcr.io/innotelinc/zapit:main`, volume `zapit-data` on `/data` |
 | `zapit-landing` application | `192.168.1.85:18081` | Dockerfile `web/landing/Dockerfile`; host ports 8080 and 8081 on `.85` belong to services Coolify does not manage |
-| Old compose stack | `192.168.1.22` | still answers `GET /api/config` with `{"version":"2.0.0"}` on 5150, and serves the old landing page on 8080 |
-| NPM | `192.168.1.46` | admin UI `http://192.168.1.46:81`; forwards to `.22`, not `.85` |
+| Old compose stack | `192.168.1.22` | still serves the old landing page on 8080; its `zapit` on 5150 answers `{"version":"2.0.0"}` but no longer receives public traffic |
+| NPM | `192.168.1.46` | admin UI `http://192.168.1.46:81`; `zapp.innotel.tech` forwards to `.85:5150`, `zapit.innotel.tech` still to `.22:8080` |
 
 ## What NPM forwards today
 
-| Domain | Forward host | Port |
-| --- | --- | ---: |
-| `zapp.innotel.tech` | `192.168.1.22` | `5150` |
-| `zapit.innotel.tech` | `192.168.1.22` | `8080` |
+| Domain | Forward host | Port | State |
+| --- | --- | ---: | --- |
+| `zapp.innotel.tech` | `192.168.1.85` | `5150` | cut over 2026-11-30 |
+| `zapit.innotel.tech` | `192.168.1.22` | `8080` | still the old stack |
 
 ## Consequences
 
-- `https://zapp.innotel.tech` is answered by `.22`, so deploying on `.85`
-  changes nothing publicly and `deploy/check-live.sh` keeps failing even
-  while the Coolify container reports `running:healthy`.
+- `https://zapp.innotel.tech` is served by `.85` as of 2026-11-30. Until then it
+  was answered by `.22` even though `.85` was deployed and healthy, because a
+  duplicate proxy host shadowed the correct one — see
+  [the 174/436 case](#the-case-that-bit-us-174-shadowing-436). That is the failure
+  mode to rule out first when a deploy changes nothing publicly.
 - `localhost` in the Coolify UI means the Docker host Coolify runs on, which is
   `.85`. Coolify's server list has no entry for `.22`, so nothing deployed
   through Coolify lands on the box that serves the public domains.
@@ -35,9 +38,9 @@ domains still point at the old one. This page records what is where, because
 
 ## Cutover runbook: make the Coolify deployment the public one
 
-Order matters. The public domains are answered by `.22` today, so stopping that
-stack **before** NPM is repointed takes both sites down. Repoint the proxy,
-verify, then decommission.
+Order matters. `zapp.innotel.tech` is already served by `.85`; `zapit.innotel.tech`
+is still answered by `.22`, so stopping that stack **before** the landing is
+repointed takes the landing down. Repoint the proxy, verify, then decommission.
 
 ### 0. Pre-flight
 
@@ -107,8 +110,8 @@ stays on disk for a rollback or a move. Adding `-v`, or running the
 
 ### 4. After the switch
 
-- Both public domains are served by Coolify on `.85`; `.22` has no role for this
-  app any more.
+- Both public domains are served by Coolify on `.85` (once the landing is cut
+  over too); `.22` has no role for this app any more.
 - Future deploys are Coolify deploys. `deploy/redeploy.sh` targets the compose
   stack and is no longer the deploy path for the public site.
 - Rotate the `.22` root password if it has ever been shared in chat or shell
@@ -155,6 +158,26 @@ override shows up immediately. Check in this order:
    `docker ps` on the proxy host should show a single container holding those ports.
 
 The UI is not evidence. The loaded `proxy_pass` and the response size are.
+
+### The case that bit us: `174` shadowing `436`
+
+Two proxy hosts carried `server_name zapp.innotel.tech`:
+
+| File | Forwarded to | Effect |
+| --- | --- | --- |
+| `/data/nginx/proxy_host/174.conf` | `192.168.1.22:5150` | answered the public domain — nginx includes the lowest number first |
+| `/data/nginx/proxy_host/436.conf` | `192.168.1.85:5150` | correct, and never reached |
+
+Editing the forward host on `436` saved and reloaded cleanly and changed nothing,
+because the first matching `server_name` wins. Both hosts used the same
+certificate (`/data/custom_ssl/npm-110/`), so removing the stale one cost no TLS
+work: delete proxy host `174`, keep `436`. After the delete, `GET /api/config`
+went from 96 bytes carrying `"version":"2.0.0"` to 127 bytes with `adminViaSso`,
+and `bash deploy/check-live.sh https://zapp.innotel.tech` went green (2 passed).
+
+`zapit.innotel.tech` had the same shape at the time of writing, still pointing at
+`.22:8080` while the `zapit-landing` app on `.85:18081` was healthy; the fix is the
+same delete-the-lower-numbered-duplicate.
 
 ## Rotating the admin password
 
