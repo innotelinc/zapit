@@ -134,7 +134,10 @@ curl -s -o /dev/null -w '%{size_download}\n' https://zapp.innotel.tech/api/confi
 # 127 -> .85, the current build (no version field)
 ```
 
-Then read what nginx actually loaded, not what the UI shows. On the NPM host:
+Then read what nginx actually loaded, not what the UI shows. On the NPM host,
+`sh deploy/npm-who.sh <domain>` does this pass for you — it lists every proxy host
+claiming the domain in the order nginx loads them, marks which one answers, and
+exits `3` when more than one is loaded. The command behind it:
 
 ```bash
 docker exec <npm-container> sh -c "grep -rn 'zapp.innotel.tech' -A4 /data/nginx/proxy_host/*.conf"
