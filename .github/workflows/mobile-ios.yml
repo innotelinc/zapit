@@ -143,6 +143,49 @@ jobs:
           mkdir -p "$RUNNER_TEMP/asc"
           printf '%s' "$ASC_P8" > "$RUNNER_TEMP/asc/AuthKey_${ASC_KEY_ID}.p8"
 
+      # The first upload is refused after a full build when no app record exists
+      # for the bundle id: "No suitable application records were found". Ask the
+      # same API before building, so that case names its bundle id instead of
+      # arriving as a red step that reads like a signing failure.
+      - name: Confirm the App Store Connect record exists
+        if: env.ASC_KEY_ID != '' && env.ASC_P8 != ''
+        env:
+          BUNDLE_ID: tech.innotel.zapit
+        run: |
+          cat > "$RUNNER_TEMP/asc-record.mjs" <<'JS'
+          import { readFileSync } from 'node:fs';
+          import { createSign } from 'node:crypto';
+
+          const bundleId = process.argv[2];
+          const keyId = process.env.ASC_KEY_ID;
+          const issuerId = process.env.ASC_ISSUER_ID;
+          const key = readFileSync(process.env.KEY_PATH, 'utf8');
+
+          const b64 = (value) => Buffer.from(value).toString('base64url');
+          const now = Math.floor(Date.now() / 1000);
+          const header = b64(JSON.stringify({ alg: 'ES256', kid: keyId, typ: 'JWT' }));
+          const claims = b64(JSON.stringify({ iss: issuerId, iat: now, exp: now + 600, aud: 'appstoreconnect-v1' }));
+          const signer = createSign('SHA256');
+          signer.update(`${header}.${claims}`);
+          const signature = signer.sign({ key, dsaEncoding: 'ieee-p1363' }).toString('base64url');
+          const token = `${header}.${claims}.${signature}`;
+
+          const url = `https://api.appstoreconnect.apple.com/v1/apps?filter[bundleId]=${encodeURIComponent(bundleId)}`;
+          const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+          const body = await res.text();
+          if (!res.ok) {
+            console.error(`::error::App Store Connect API answered ${res.status}: ${body.slice(0, 400)}`);
+            process.exit(1);
+          }
+          const app = (JSON.parse(body).data ?? []).find((entry) => entry.attributes?.bundleId === bundleId);
+          if (!app) {
+            console.error(`::error::No App Store Connect record for ${bundleId} — create it under My Apps before uploading, or the upload fails with 'No suitable application records were found'.`);
+            process.exit(1);
+          }
+          console.log(`ok   App Store Connect record: ${app.attributes.name} (${app.attributes.bundleId}) state=${app.attributes.appStoreState ?? 'unknown'}`);
+          JS
+          KEY_PATH="$RUNNER_TEMP/asc/AuthKey_${ASC_KEY_ID}.p8" node "$RUNNER_TEMP/asc-record.mjs" "$BUNDLE_ID"
+
       # Import the team's existing distribution identity into a throwaway
       # keychain, so the export signs with a certificate the account already has
       # instead of asking Apple for a new one. A runner that has no private key
