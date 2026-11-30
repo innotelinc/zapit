@@ -1,10 +1,10 @@
 # Deploying ZapIt and its landing page
 
 > **Deploying or debugging a deployment?** Read [`TOPOLOGY.md`](TOPOLOGY.md) first.
-> It records which host actually answers each public domain — Coolify on
-> `192.168.1.85`, with NPM still forwarding the public domains to the old stack on
-> `192.168.1.22` — plus the cutover order and the `.22` decommission steps. The
-> compose instructions below describe that legacy stack.
+> The live deployment is the Coolify project on `192.168.1.85`, not the compose
+> stack described below. That page maps which host and port each piece runs on,
+> how to check what a public domain actually answers, the NPM cutover order and
+> the `.22` decommission steps. The compose steps below describe the legacy stack.
 
 Public domains:
 
