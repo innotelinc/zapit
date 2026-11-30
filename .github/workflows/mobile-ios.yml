@@ -8,14 +8,25 @@ name: Mobile (iOS)
 # workspace — the same steps mobile/README.md gives a Mac, done on a runner.
 #
 # Needs, from repository secrets:
-#   APPLE_TEAM_ID                10-character Apple Developer team id
+#   APPLE_TEAM_ID                10-character Apple developer team id
 #   APP_STORE_CONNECT_KEY_ID     App Store Connect API key id
 #   APP_STORE_CONNECT_ISSUER_ID  API key issuer id
 #   APP_STORE_CONNECT_KEY_P8     the .p8 contents
+#
+# Optional, and worth setting before the first upload:
+#   IOS_DIST_P12                 base64 of the team's Apple Distribution .p12
+#   IOS_DIST_P12_PASSWORD        the password that .p12 was exported with
 # The key must have the Admin (or Account Holder) role: cloud signing manages
 # distribution signing only for those, and an App Manager key archives and then
 # fails the export with "Cloud signing permission error". A Team Key's role is
 # fixed once generated.
+#
+# The .p12 pair is why a run does not mint a certificate. A fresh runner has no
+# private key for the team's existing Apple Distribution identity, so automatic
+# signing asks Apple for another one; the cap is ten per team, and the eleventh
+# build is refused with "Choose a certificate to revoke". sage reached that cap
+# before it pinned the identity this way. Without the pair the job still archives,
+# and the export falls back to automatic signing.
 #
 # A push of a v* tag uploads; a manual run stops at the archive unless
 # `upload_to_testflight` is ticked. Without the key the job still archives —
@@ -38,9 +49,13 @@ permissions:
 jobs:
   archive:
     runs-on: macos-15
-    # Secrets cannot be tested in a step `if:`; hoist the key id and gate on that.
+    # Secrets cannot be tested in a step `if:`; hoist what the `if:` gates read
+    # into env and test that instead.
     env:
       ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      DIST_P12: ${{ secrets.IOS_DIST_P12 }}
+      DIST_P12_PASSWORD: ${{ secrets.IOS_DIST_P12_PASSWORD }}
     defaults:
       run:
         working-directory: mobile
@@ -125,6 +140,36 @@ jobs:
           mkdir -p "$RUNNER_TEMP/asc"
           printf '%s' "$KEY_P8" > "$RUNNER_TEMP/asc/AuthKey_${KEY_ID}.p8"
 
+      # Import the team's existing distribution identity into a throwaway
+      # keychain, so the export signs with a certificate the account already has
+      # instead of asking Apple for a new one. A runner that has no private key
+      # for the existing certificate is exactly what mints another, and ten of
+      # those is the cap. The keychain dies with the runner.
+      - name: Import the distribution certificate
+        if: env.DIST_P12 != '' && env.DIST_P12_PASSWORD != ''
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/zapit-signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+          printf '%s' "$DIST_P12" | base64 -D > "$RUNNER_TEMP/distribution.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 3600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/distribution.p12" -k "$KEYCHAIN" \
+            -P "$DIST_P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple:,codesign: \
+            -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          rm -f "$RUNNER_TEMP/distribution.p12"
+          echo "=== signing identities available to this run:"
+          security find-identity -v -p codesigning "$KEYCHAIN"
+          identities=$(security find-identity -v -p codesigning "$KEYCHAIN" \
+            | grep -Ec '"Apple Distribution|"iPhone Distribution' || true)
+          echo "distribution identities: $identities"
+          if [ "$identities" -lt 1 ]; then
+            echo "::error::IOS_DIST_P12 imported, but it holds no Apple Distribution identity"
+            exit 1
+          fi
+
       - name: Archive
         env:
           TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -165,6 +210,11 @@ jobs:
           ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
         working-directory: mobile/ios/App
         run: |
+          if [ -n "${DIST_P12:-}" ]; then
+            echo "::notice::exporting with the imported distribution identity; no certificate is created"
+          else
+            echo "::notice::no IOS_DIST_P12 secret — the export falls back to automatic signing, which can create a certificate"
+          fi
           cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
