@@ -33,18 +33,92 @@ domains still point at the old one. This page records what is where, because
 - Freeing a port on `.22` frees nothing on `.85`, and vice versa. The landing
   app needed `18081` because `8080` and `8081` were already taken on `.85`.
 
-## To serve the Coolify deployment
+## Cutover runbook: make the Coolify deployment the public one
 
-Repoint both NPM proxy hosts (scheme `http`), then retire the compose stack on
-`.22`:
+Order matters. The public domains are answered by `.22` today, so stopping that
+stack **before** NPM is repointed takes both sites down. Repoint the proxy,
+verify, then decommission.
 
-| Domain | Forward host | Port | WebSockets |
-| --- | --- | ---: | --- |
-| `zapp.innotel.tech` | `192.168.1.85` | `5150` | on |
-| `zapit.innotel.tech` | `192.168.1.85` | `18081` | off |
+### 0. Pre-flight
 
-Until that switch is made, treat `.85` as where the app is deployed and `.22`
-as what visitors actually get.
+```bash
+curl -s https://zapp.innotel.tech/api/config    # a "version" field means the old box is still answering
+```
+
+In Coolify (project `zapit`, environment `production`) both `zapit` and
+`zapit-landing` should read `running:healthy`, and `zapit` should be on image tag
+`main`.
+
+### 1. Repoint NPM (`192.168.1.46:81` -> Hosts -> Proxy Hosts)
+
+| Domain | Scheme | Forward host | Port | WebSockets |
+| --- | --- | --- | ---: | --- |
+| `zapp.innotel.tech` | `http` | `192.168.1.85` | `5150` | **on** |
+| `zapit.innotel.tech` | `http` | `192.168.1.85` | `18081` | off |
+
+Change the forward host and port only. Domains, certificates, Block Common
+Exploits and Force SSL stay as they are; TLS does not change. WebSockets must
+stay on for `zapp` (the transfer is a WebSocket upgrade) and off for the static
+landing page.
+
+### 2. Verify before touching `.22`
+
+```bash
+curl -s https://zapp.innotel.tech/api/config          # no "version" field = new build
+curl -s https://zapp.innotel.tech/privacy | grep -c 'Privacy Policy'        # 1
+curl -s https://zapit.innotel.tech/ | grep -o '<title>[^<]*'                # zapit — Zap Files Between Devices
+curl -s -D- -o /dev/null -H 'Origin: capacitor://localhost' \
+  https://zapp.innotel.tech/api/config | grep -i access-control-allow-origin  # capacitor://localhost
+bash deploy/check-live.sh https://zapp.innotel.tech   # both checks green, exit 0
+```
+
+If anything still shows the old build, NPM is not pointing where you think it
+is. Fix that before decommissioning anything.
+
+### 3. Decommission the old stack on `192.168.1.22`
+
+Only after step 2 passes. Leave the rest of that machine alone — it runs other
+services.
+
+```bash
+ssh root@192.168.1.22
+
+# what is there: names, images, published ports
+docker ps -a --format '{{.Names}}\t{{.Image}}\t{{.Ports}}' | grep -i zapit
+
+# stop and remove the containers; the named volume and its data survive
+cd /path/to/the/deploy/directory          # where docker-compose.prod.yml lives
+docker compose -f docker-compose.prod.yml down
+
+# no compose file to hand? stop and remove by container name instead
+docker stop zapit zapit-landing && docker rm zapit zapit-landing
+
+# optional: drop the images too
+docker images --format '{{.Repository}}:{{.Tag}}' | grep -i zapit | xargs -r docker rmi
+
+# only if the admin state should go as well — this is the destructive one
+# docker volume rm <compose-project>_zapit-data
+```
+
+`docker compose down` removes containers and the default network but **keeps
+named volumes**, so `zapit-data` — the admin password hash and the auth switch —
+stays on disk for a rollback or a move. Adding `-v`, or running the
+`docker volume rm` line, deletes it.
+
+### 4. After the switch
+
+- Both public domains are served by Coolify on `.85`; `.22` has no role for this
+  app any more.
+- Future deploys are Coolify deploys. `deploy/redeploy.sh` targets the compose
+  stack and is no longer the deploy path for the public site.
+- Rotate the `.22` root password if it has ever been shared in chat or shell
+  history.
+
+### Rollback
+
+Before step 3, rollback is pure NPM: point the two proxy hosts back at
+`.22:5150` and `.22:8080`. After step 3 that stack is gone, so rollback means
+redeploying the compose stack there, or fixing forward on `.85`.
 
 ## How the hosts were identified
 
