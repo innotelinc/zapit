@@ -33,7 +33,10 @@ name: Mobile (iOS)
 # and the export falls back to automatic signing.
 #
 # A push of a v* tag uploads; a manual run stops at the archive unless
-# `upload_to_testflight` is ticked. Without the key the job still archives —
+# `upload_to_testflight` is ticked. Either way the marketing version is
+# mobile/package.json's, which has to equal the App Store version Apple holds:
+# a tag names a server release, not the app's version.
+# Without the key the job still archives —
 # unsigned, for inspection — instead of failing on empty credentials.
 #
 # An upload also attaches the build to the App Store version, so the version
@@ -97,21 +100,23 @@ jobs:
             exit 1
           fi
 
-      # A tag names the version for a release build; a manual run uses the one
-      # committed in mobile/package.json. The build number is the run number,
-      # which only ever increases, so every upload of the same version is
-      # accepted.
+      # The marketing version is the app's, and it has exactly one source:
+      # mobile/package.json, which has to be the App Store version record this
+      # build attaches to. A v* tag triggers a release that uploads, but it names
+      # a *server* release and must not stamp the app: stamping the tag put a
+      # build in TestFlight as 1.5.0-class versions while Apple's version record
+      # was 1.0, so those builds had nothing to attach to. The build number is the
+      # run number, which only ever increases, so every upload of the same version
+      # is accepted.
       - name: Resolve version
         id: version
+        env:
+          REF: ${{ github.ref_name }}
         run: |
-          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
-            VERSION="${GITHUB_REF_NAME#v}"
-          else
-            VERSION="$(node -p "require('./package.json').version")"
-          fi
+          VERSION="$(node -p "require('./package.json').version")"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "build=${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
-          echo "ZAPIT ${VERSION} (${GITHUB_RUN_NUMBER})"
+          echo "ZAPIT ${VERSION} (${GITHUB_RUN_NUMBER}) from mobile/package.json, run ${REF}"
 
       # One decision for everything after the archive, read by the steps below
       # rather than each deciding for itself.
@@ -154,12 +159,14 @@ jobs:
         if: env.ASC_KEY_ID != '' && env.ASC_P8 != ''
         env:
           BUNDLE_ID: tech.innotel.zapit
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           cat > "$RUNNER_TEMP/asc-record.mjs" <<'JS'
           import { readFileSync } from 'node:fs';
           import { createSign } from 'node:crypto';
 
           const bundleId = process.argv[2];
+          const version = process.argv[3];
           const keyId = process.env.ASC_KEY_ID;
           const issuerId = process.env.ASC_ISSUER_ID;
           const key = readFileSync(process.env.KEY_PATH, 'utf8');
@@ -186,8 +193,37 @@ jobs:
             process.exit(1);
           }
           console.log(`ok   App Store Connect record: ${app.attributes.name} (${app.attributes.bundleId}) state=${app.attributes.appStoreState ?? 'unknown'}`);
+
+          // The build attaches to the App Store version whose string matches the
+          // marketing version stamped into it, so a version Apple does not hold is
+          // a build that can attach to nothing. Answering it here costs seconds;
+          // the same drift found after the export costs the archive and reads like
+          // a fault in the attach step.
+          const list = async (query) => {
+            const url = `https://api.appstoreconnect.apple.com/v1/apps/${app.id}/appStoreVersions` +
+              `?filter[platform]=IOS${query}&fields[appStoreVersions]=versionString,appStoreState&limit=50`;
+            const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+            const body = await res.text();
+            if (!res.ok) {
+              console.error(`::error::App Store Connect API answered ${res.status}: ${body.slice(0, 400)}`);
+              process.exit(1);
+            }
+            return JSON.parse(body).data ?? [];
+          };
+          const versionString = version.trim();
+          const versions = await list(`&filter[versionString]=${encodeURIComponent(versionString)}`);
+          const mine = versions.find((entry) => entry.attributes.versionString === versionString);
+          if (!mine) {
+            const held = (await list(''))
+              .map((entry) => `${entry.attributes.versionString} (${entry.attributes.appStoreState})`)
+              .join(', ');
+            console.error(`::error::mobile/package.json stamps ${versionString}, but App Store Connect holds no ${versionString} version of ${bundleId} — it holds ${held || 'nothing'}.`);
+            console.error(`::error::A build stamped ${versionString} can attach to nothing. Set mobile/package.json's version to a version Apple holds, or create ${versionString} under My Apps > ${app.attributes.name} > iOS App (+).`);
+            process.exit(1);
+          }
+          console.log(`ok   App Store version ${versionString}: ${mine.id} (${mine.attributes.appStoreState}), the record this build attaches to`);
           JS
-          KEY_PATH="$RUNNER_TEMP/asc/AuthKey_${ASC_KEY_ID}.p8" node "$RUNNER_TEMP/asc-record.mjs" "$BUNDLE_ID"
+          KEY_PATH="$RUNNER_TEMP/asc/AuthKey_${ASC_KEY_ID}.p8" node "$RUNNER_TEMP/asc-record.mjs" "$BUNDLE_ID" "$VERSION"
 
       # Import the team's existing distribution identity into a throwaway
       # keychain, so the export signs with a certificate the account already has
