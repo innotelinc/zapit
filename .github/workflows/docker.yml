@@ -126,10 +126,10 @@ jobs:
       - name: Set up QEMU (arm64 builds)
         uses: docker/setup-qemu-action@v4
 
-      - name: Set up Docker Buildx%2
+      - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
-      - name: Log in to GHIR
+      - name: Log in to GHCR
         if: github.event_name != 'pull_request'
         uses: docker/login-action@v4
         with:
@@ -188,7 +188,7 @@ jobs:
           LIVE_ORIGIN: ${{ vars.ZAPIT_LIVE_ORIGIN || 'https://zapp.innotel.tech' }}
         run: bash deploy/check-live.sh "$LIVE_ORIGIN" 3 20
 
-      # The landing carries no version marker, and NYM can keep forwarding it to the
+      # The landing carries no version marker, and NPM can keep forwarding it to the
       # old compose stack while the Coolify landing is healthy. check-landing.sh fails
       # on exactly that, so a stale public page breaks the run instead of being found
       # by hand later.
