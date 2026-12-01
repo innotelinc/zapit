@@ -14,7 +14,7 @@ to the wrong host.
 | Coolify | `192.168.1.85` | its built-in `localhost` server; project `zapit`, environment `production` |
 | `zapit` application | `192.168.1.85:5150` | image `ghcr.io/innotelinc/zapit:main`, volume `zapit-data` on `/data` |
 | `zapit-landing` application | `192.168.1.85:18081` | Dockerfile `web/landing/Dockerfile`; host ports 8080 and 8081 on `.85` belong to services Coolify does not manage |
-| Old compose stack | `192.168.1.22` | **removed 2026-12-01**: `docker compose down` deleted `zapit` and `zapit-landing`, and `8081`/`5150` on that box answer nothing. The compose file, `.env`, both images and the (empty) named volumes remain — see step 3 |
+| Old compose stack | `192.168.1.22` | **removed 2026-12-01**: `docker compose down` deleted `zapit` and `zapit-landing` and the `deploy_default` network, and `8081`/`5150` on that box answer nothing. The compose file, `.env` and the empty `deploy_zapit-data` volume remain; both images are gone — see step 3 |
 | Termix + guacd | `192.168.1.22` | that box's other compose project, untouched by the cutover: `termix` on **8080** (3,498 bytes) and `guacd` on **4822**. `8080` there is a web terminal, not zapit; `terminal.innotel.us` is served from it |
 | NPM | `192.168.1.71` | admin UI `http://192.168.1.71:81`; `zapp.innotel.tech` forwards to `.85:5150`, `zapit.innotel.tech` to `.85:18081`. This box held `192.168.1.46` until 2026-12-01; that address answers nothing now, so an old bookmark or runbook entry just times out |
 
@@ -120,18 +120,18 @@ docker images --format '{{.Repository}}:{{.Tag}}' | grep -i zapit | xargs -r doc
 The `down` ran from `/usr/src/prod/zapit/deploy` and exited 0. It stopped and
 removed `zapit` and `zapit-landing` and the `deploy_default` network; `8081` and
 `5150` on that box answer nothing now, and `docker compose ls` there lists only
-`src`. The optional image removal was skipped, so `zapit:local` (88.5 MB) and
-`zapit-landing:local` (22 MB) are still on disk. `termix` and `guacd` were not
+`src`. The two images were dropped as well, so `zapit:local` and
+`zapit-landing:local` are no longer on disk. `termix` and `guacd` were not
 touched.
 
 `docker compose down` removes containers and the default network but **keeps
 named volumes**, so `zapit-data` stays on disk for a rollback or a move. Adding
-`-v`, or running the `docker volume rm` line, deletes it. Two zapit volumes were
-left behind and **both are empty** (4 KB, no files): `deploy_zapit-data`, created
-2026-11-28, and a stale `zapit_zapit-data` from an earlier project directory.
-Nothing is persisted in either, so keeping them preserves nothing and the admin
+`-v`, or running the `docker volume rm` line, deletes it. One zapit volume is
+left: `deploy_zapit-data`, created 2026-11-28, and it is **empty** (4 KB, no
+files). Nothing is persisted in it, so keeping it preserves nothing and the admin
 state comes back from `ADMIN_PASSWORD` in `.env` rather than from the volume. A
-`zapit_default` network from that earlier directory is stale in the same way.
+stale `zapit_zapit-data` volume and a `zapit_default` network from an earlier
+project directory were removed on 2026-12-01.
 
 ### 4. After the switch
 
@@ -147,8 +147,9 @@ state comes back from `ADMIN_PASSWORD` in `.env` rather than from the volume. A
 
 While the containers still existed, rollback was pure NPM: point the two proxy
 hosts back at `.22:5150` and `.22:8081`. Since step 3 the stack is gone, so the
-only way back to `.22` is to rebuild it — and everything needed is still on that
-box (the compose file, its `.env`, the `.bak` copies and both images), so it is:
+only way back to `.22` is to rebuild it. The compose file, its `.env` and the
+`.bak` copies are still on that box, but both images have been removed, so the
+rebuild pulls the app image and rebuilds the landing from `web/landing`:
 
 ```bash
 cd /usr/src/prod/zapit/deploy && docker compose -f docker-compose.prod.yml up -d
