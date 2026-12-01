@@ -35,6 +35,9 @@ name: Mobile (iOS)
 # A push of a v* tag uploads; a manual run stops at the archive unless
 # `upload_to_testflight` is ticked. Without the key the job still archives —
 # unsigned, for inspection — instead of failing on empty credentials.
+#
+# An upload also attaches the build to the App Store version, so the version
+# the store record points at is the build this run made rather than an older one.
 
 on:
   workflow_dispatch:
@@ -275,6 +278,19 @@ jobs:
                 -authenticationKeyID "$ASC_KEY_ID"
                 -authenticationKeyIssuerID "$ASC_ISSUER_ID")
           xcodebuild "${args[@]}"
+
+      # `destination=upload` hands the build to TestFlight and stops there: the
+      # App Store version keeps whatever build it already had. Attach this run's
+      # build to the version it stamped, the way mintmark's TestFlight job does,
+      # so the run cannot finish green with the version pointing at an older
+      # build. Nothing here submits the version for review.
+      - name: Attach the build to the App Store version
+        if: steps.upload.outputs.value == 'true'
+        env:
+          BUNDLE_ID: tech.innotel.zapit
+          VERSION_STRING: ${{ steps.version.outputs.version }}
+          BUILD_NUMBER: ${{ steps.version.outputs.build }}
+        run: ASC_KEY_PATH="$RUNNER_TEMP/asc/AuthKey_${ASC_KEY_ID}.p8" node scripts/asc-attach.mjs
 
       # With `destination=upload` Xcode writes no .ipa, so a missing export
       # directory is the success case, not a failure.
