@@ -6,10 +6,12 @@ name: docker
 #   - push to main   → :main + :sha-<short>
 #   - tag v1.2.3     → :1.2.3, :1.2, :1, :latest (rolling)
 #   - pull requests  → build + tests only, no push
-#   - after a publish → the deployed origin is checked (deploy/check-live.sh):
-#     /privacy must serve the policy and /api/config must allow the iOS app's
-#     origin. The image being published is not the same thing as the host having
-#     pulled it, so this job is the one that notices.
+#   - after a publish → the deployed origins are checked (deploy/check-live.sh,
+#     deploy/check-landing.sh): /privacy must serve the policy and /api/config
+#     must allow the iOS app's origin, and the public landing must not still be
+#     the build the old compose stack serves. The image being published is not
+#     the same thing as the host having pulled it, so these checks are what
+#     notice.
 #
 # The first push creates the package as PRIVATE. To allow anonymous `docker pull`,
 # flip it to public: repo → Packages → zapit → Package settings.
@@ -124,10 +126,10 @@ jobs:
       - name: Set up QEMU (arm64 builds)
         uses: docker/setup-qemu-action@v4
 
-      - name: Set up Docker Buildx
+      - name: Set up Docker Buildx%2
         uses: docker/setup-buildx-action@v4
 
-      - name: Log in to GHCR
+      - name: Log in to GHIR
         if: github.event_name != 'pull_request'
         uses: docker/login-action@v4
         with:
@@ -185,3 +187,12 @@ jobs:
         env:
           LIVE_ORIGIN: ${{ vars.ZAPIT_LIVE_ORIGIN || 'https://zapp.innotel.tech' }}
         run: bash deploy/check-live.sh "$LIVE_ORIGIN" 3 20
+
+      # The landing carries no version marker, and NYM can keep forwarding it to the
+      # old compose stack while the Coolify landing is healthy. check-landing.sh fails
+      # on exactly that, so a stale public page breaks the run instead of being found
+      # by hand later.
+      - name: the landing is the current build
+        env:
+          LANDING_ORIGIN: ${{ vars.ZAPIT_LANDING_ORIGIN || 'https://zapit.innotel.tech' }}
+        run: bash deploy/check-landing.sh "$LANDING_ORIGIN"
