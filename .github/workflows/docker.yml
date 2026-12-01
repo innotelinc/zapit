@@ -8,10 +8,9 @@ name: docker
 #   - pull requests  → build + tests only, no push
 #   - after a publish → the deployed origins are checked (deploy/check-live.sh,
 #     deploy/check-landing.sh): /privacy must serve the policy and /api/config
-#     must allow the iOS app's origin, and the public landing must not still be
-#     the build the old compose stack serves. The image being published is not
-#     the same thing as the host having pulled it, so these checks are what
-#     notice.
+#     must allow the iOS app's origin, and the public landing must be the build
+#     in this commit. The image being published is not the same thing as the
+#     host having pulled it, so these checks are what notice.
 #
 # The first push creates the package as PRIVATE. To allow anonymous `docker pull`,
 # flip it to public: repo → Packages → zapit → Package settings.
@@ -188,11 +187,10 @@ jobs:
           LIVE_ORIGIN: ${{ vars.ZAPIT_LIVE_ORIGIN || 'https://zapp.innotel.tech' }}
         run: bash deploy/check-live.sh "$LIVE_ORIGIN" 3 20
 
-      # The landing carries no version marker, and NPM can keep forwarding it to the
-      # old compose stack while the Coolify landing is healthy. check-landing.sh fails
-      # on exactly that, so a stale public page breaks the run instead of being found
-      # by hand later.
-      - name: the landing is the current build
+      # The landing has no version marker, so check-landing.sh compares the public
+      # bytes with web/landing at this commit: a landing from any other commit, a
+      # partial deploy, or a page that is not the landing fails the run.
+      - name: the public landing is this commit's build
         env:
           LANDING_ORIGIN: ${{ vars.ZAPIT_LANDING_ORIGIN || 'https://zapit.innotel.tech' }}
         run: bash deploy/check-landing.sh "$LANDING_ORIGIN"

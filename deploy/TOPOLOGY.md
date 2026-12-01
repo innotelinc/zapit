@@ -74,7 +74,7 @@ curl -s https://zapit.innotel.tech/ | grep -o '<title>[^<]*'                # za
 curl -s -D- -o /dev/null -H 'Origin: capacitor://localhost' \
   https://zapp.innotel.tech/api/config | grep -i access-control-allow-origin  # capacitor://localhost
 bash deploy/check-live.sh https://zapp.innotel.tech      # both checks green, exit 0
-bash deploy/check-landing.sh https://zapit.innotel.tech # the 2026-09-04 build fails this, exit 1
+bash deploy/check-landing.sh https://zapit.innotel.tech # fails unless it is this commit's build
 ```
 
 If anything still shows the old build, NPM is not pointing where you think it
@@ -141,8 +141,9 @@ Then read what nginx actually loaded, not what the UI shows. On the NPM host
 every proxy host claiming the domain in the order nginx loads them, marks which
 one answers, and exits `3` when more than one is loaded. For the landing page,
 `sh deploy/check-landing.sh https://zapit.innotel.tech` turns the same question
-into a pass/fail: it fails while the public origin still serves the 2026-09-04
-build, and exits `2` when nothing answers at all. The command behind `npm-who`:
+into a pass/fail: it compares the public bytes with `web/landing` at HEAD and
+fails while the origin serves any other build, exiting `2` when nothing answers
+at all. The command behind `npm-who`:
 
 ```bash
 docker exec <npm-container> sh -c "grep -rn 'zapp.innotel.tech' -A4 /data/nginx/proxy_host/*.conf"
