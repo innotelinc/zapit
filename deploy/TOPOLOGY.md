@@ -2,10 +2,10 @@
 
 The rest of this directory describes the Docker Compose stack. What actually
 runs today is a **Coolify project on `192.168.1.85`**. `zapp.innotel.tech` was cut
-over to it on 2026-11-30; `zapit.innotel.tech` is still answered by the old
-compose stack on `192.168.1.22` at the time of writing — the 2026-09-04 landing
-build on port `8081`. This page records what is where, because `deploy/README.md`
-alone will lead you to the wrong host.
+over to it on 2026-11-30 and `zapit.innotel.tech` on 2026-12-01, so both public
+names are now answered by the `zapit` and `zapit-landing` applications on `.85`.
+This page records what is where, because `deploy/README.md` alone will lead you
+to the wrong host.
 
 ## Where each piece runs
 
@@ -14,15 +14,15 @@ alone will lead you to the wrong host.
 | Coolify | `192.168.1.85` | its built-in `localhost` server; project `zapit`, environment `production` |
 | `zapit` application | `192.168.1.85:5150` | image `ghcr.io/innotelinc/zapit:main`, volume `zapit-data` on `/data` |
 | `zapit-landing` application | `192.168.1.85:18081` | Dockerfile `web/landing/Dockerfile`; host ports 8080 and 8081 on `.85` belong to services Coolify does not manage |
-| Old compose stack | `192.168.1.22` | still serves the old landing page — the 2026-09-04 build, 21,319 bytes — on **8081**; `8080` on that box answers the client SPA (3,498 bytes) and `5150` still answers, but neither receives public traffic |
-| NPM | `192.168.1.71` | admin UI `http://192.168.1.71:81`; `zapp.innotel.tech` forwards to `.85:5150`, `zapit.innotel.tech` still to `.22:8081`. This box held `192.168.1.46` until 2026-12-01; that address answers nothing now, so an old bookmark or runbook entry just times out |
+| Old compose stack | `192.168.1.22` | receives no public traffic since the cutover; it still serves the old landing page — the 2026-09-04 build, 21,319 bytes — on **8081**, and `8080` on that box answers the client SPA (3,498 bytes) |
+| NPM | `192.168.1.71` | admin UI `http://192.168.1.71:81`; `zapp.innotel.tech` forwards to `.85:5150`, `zapit.innotel.tech` to `.85:18081`. This box held `192.168.1.46` until 2026-12-01; that address answers nothing now, so an old bookmark or runbook entry just times out |
 
 ## What NPM forwards today
 
 | Domain | Forward host | Port | State |
 | --- | --- | ---: | --- |
 | `zapp.innotel.tech` | `192.168.1.85` | `5150` | cut over 2026-11-30 |
-| `zapit.innotel.tech` | `192.168.1.22` | `8081` | still the old stack — the 2026-09-04 build |
+| `zapit.innotel.tech` | `192.168.1.85` | `18081` | cut over 2026-12-01 |
 
 ## Consequences
 
@@ -39,9 +39,10 @@ alone will lead you to the wrong host.
 
 ## Cutover runbook: make the Coolify deployment the public one
 
-Order matters. `zapp.innotel.tech` is already served by `.85`; `zapit.innotel.tech`
-is still answered by `.22`, so stopping that stack **before** the landing is
-repointed takes the landing down. Repoint the proxy, verify, then decommission.
+Order matters, and this is the record of how both names were moved. Until
+2026-12-01 `zapit.innotel.tech` was still answered by `.22`, so stopping that
+stack **before** the landing was repointed would have taken the landing down.
+Repoint the proxy, verify, then decommission.
 
 ### 0. Pre-flight
 
@@ -112,8 +113,8 @@ stays on disk for a rollback or a move. Adding `-v`, or running the
 
 ### 4. After the switch
 
-- Both public domains are served by Coolify on `.85` (once the landing is cut
-  over too); `.22` has no role for this app any more.
+- Both public domains are served by Coolify on `.85`; `.22` has no role for this
+  app any more.
 - Future deploys are Coolify deploys. `deploy/redeploy.sh` targets the compose
   stack and is no longer the deploy path for the public site.
 - Rotate the `.22` root password if it has ever been shared in chat or shell
@@ -184,18 +185,19 @@ work: delete proxy host `174`, keep `436`. After the delete, `GET /api/config`
 went from 96 bytes carrying `"version":"2.0.0"` to 127 bytes with `adminViaSso`,
 and `bash deploy/check-live.sh https://zapp.innotel.tech` went green (2 passed).
 
-`zapit.innotel.tech` has the same shape at the time of writing, still pointing at
-`.22:8081` while the `zapit-landing` app on `.85:18081` is healthy; the fix is the
-same delete-the-lower-numbered-duplicate. Measured on 2026-12-01:
+`zapit.innotel.tech` had the same shape until 2026-12-01: proxy host `173` still
+pointed at `.22:8081` while the `zapit-landing` app on `.85:18081` was healthy, so
+the fix was the same delete-the-lower-numbered-duplicate. With `173` deleted, `435`
+is the only host claiming the domain. Measured on 2026-12-01 after the delete:
 
 | Where | Body | `ETag` | `Last-Modified` |
 | --- | ---: | --- | --- |
-| `https://zapit.innotel.tech/` | 21,319 B | `"6a9a1a31-5347"` | `Fri, 04 Sep 2026 01:09:05 GMT` |
-| `http://192.168.1.22:8081/` | 21,319 B | `"6a9a1a31-5347"` | `Fri, 04 Sep 2026 01:09:05 GMT` |
+| `https://zapit.innotel.tech/` | 24,099 B | `"6b0dcc63-5e23"` | `Mon, 30 Nov 2026 19:20:03 GMT` |
 | `http://192.168.1.85:18081/` | 24,099 B | `"6b0dcc63-5e23"` | `Mon, 30 Nov 2026 19:20:03 GMT` |
 
-The public body matching `.22:8081` byte for byte is what identifies the upstream;
-the `.85` row is what the public response has to look like afterwards.
+The public body matching `.85:18081` byte for byte is what identifies the upstream:
+`bash deploy/check-landing.sh https://zapit.innotel.tech` passes on the same build,
+and `sh deploy/npm-who.sh zapit.innotel.tech` lists a single claimant.
 
 ## Rotating the admin password
 
@@ -266,7 +268,7 @@ name at a LAN address and see who answers with the public body.
 
 ```bash
 curl -sk --resolve zapit.innotel.tech:443:192.168.1.71 -o /dev/null \
-  -w '%{http_code} %{size_download}\n' https://zapit.innotel.tech/   # 200 21319
+  -w '%{http_code} %{size_download}\n' https://zapit.innotel.tech/   # 200 24099
 ```
 
 `.71` answered `Server: openresty` plus the `X-Served-By` header NPM adds, so it is
