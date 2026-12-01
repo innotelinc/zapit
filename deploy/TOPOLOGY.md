@@ -14,7 +14,8 @@ to the wrong host.
 | Coolify | `192.168.1.85` | its built-in `localhost` server; project `zapit`, environment `production` |
 | `zapit` application | `192.168.1.85:5150` | image `ghcr.io/innotelinc/zapit:main`, volume `zapit-data` on `/data` |
 | `zapit-landing` application | `192.168.1.85:18081` | Dockerfile `web/landing/Dockerfile`; host ports 8080 and 8081 on `.85` belong to services Coolify does not manage |
-| Old compose stack | `192.168.1.22` | receives no public traffic since the cutover; it still serves the old landing page — the 2026-09-04 build, 21,319 bytes — on **8081**, and `8080` on that box answers the client SPA (3,498 bytes) |
+| Old compose stack | `192.168.1.22` | **removed 2026-12-01**: `docker compose down` deleted `zapit` and `zapit-landing`, and `8081`/`5150` on that box answer nothing. The compose file, `.env`, both images and the (empty) named volumes remain — see step 3 |
+| Termix + guacd | `192.168.1.22` | that box's other compose project, untouched by the cutover: `termix` on **8080** (3,498 bytes) and `guacd` on **4822**. `8080` there is a web terminal, not zapit; `terminal.innotel.us` is served from it |
 | NPM | `192.168.1.71` | admin UI `http://192.168.1.71:81`; `zapp.innotel.tech` forwards to `.85:5150`, `zapit.innotel.tech` to `.85:18081`. This box held `192.168.1.46` until 2026-12-01; that address answers nothing now, so an old bookmark or runbook entry just times out |
 
 ## What NPM forwards today
@@ -42,7 +43,8 @@ to the wrong host.
 Order matters, and this is the record of how both names were moved. Until
 2026-12-01 `zapit.innotel.tech` was still answered by `.22`, so stopping that
 stack **before** the landing was repointed would have taken the landing down.
-Repoint the proxy, verify, then decommission.
+Repoint the proxy, verify, then decommission. All three steps have since been
+carried out, the last on 2026-12-01.
 
 ### 0. Pre-flight
 
@@ -83,8 +85,17 @@ is. Fix that before decommissioning anything.
 
 ### 3. Decommission the old stack on `192.168.1.22`
 
-Only after step 2 passes. Leave the rest of that machine alone — it runs other
-services.
+Done on 2026-12-01, only after step 2 passed. That machine runs two compose
+projects, and only the first one is this app:
+
+| Project | Config file | Services | Ports |
+| --- | --- | --- | --- |
+| `deploy` | `/usr/src/prod/zapit/deploy/docker-compose.prod.yml` | `zapit`, `zapit-landing` | `5150`, `8081` |
+| `src` | `/usr/src/docker-compose.yaml` | `termix`, `guacd` | `8080`, `4822` |
+
+`src` is the web terminal published as `terminal.innotel.us`. It is a different
+deployment on the same box and has to keep running; running `down` from the wrong
+directory is how it would be stopped by accident.
 
 ```bash
 ssh root@192.168.1.22
@@ -93,7 +104,7 @@ ssh root@192.168.1.22
 docker ps -a --format '{{.Names}}\t{{.Image}}\t{{.Ports}}' | grep -i zapit
 
 # stop and remove the containers; the named volume and its data survive
-cd /path/to/the/deploy/directory          # where docker-compose.prod.yml lives
+cd /usr/src/prod/zapit/deploy              # where docker-compose.prod.yml lives
 docker compose -f docker-compose.prod.yml down
 
 # no compose file to hand? stop and remove by container name instead
@@ -103,18 +114,30 @@ docker stop zapit zapit-landing && docker rm zapit zapit-landing
 docker images --format '{{.Repository}}:{{.Tag}}' | grep -i zapit | xargs -r docker rmi
 
 # only if the admin state should go as well — this is the destructive one
-# docker volume rm <compose-project>_zapit-data
+# docker volume rm deploy_zapit-data
 ```
 
+The `down` ran from `/usr/src/prod/zapit/deploy` and exited 0. It stopped and
+removed `zapit` and `zapit-landing` and the `deploy_default` network; `8081` and
+`5150` on that box answer nothing now, and `docker compose ls` there lists only
+`src`. The optional image removal was skipped, so `zapit:local` (88.5 MB) and
+`zapit-landing:local` (22 MB) are still on disk. `termix` and `guacd` were not
+touched.
+
 `docker compose down` removes containers and the default network but **keeps
-named volumes**, so `zapit-data` — the admin password hash and the auth switch —
-stays on disk for a rollback or a move. Adding `-v`, or running the
-`docker volume rm` line, deletes it.
+named volumes**, so `zapit-data` stays on disk for a rollback or a move. Adding
+`-v`, or running the `docker volume rm` line, deletes it. Two zapit volumes were
+left behind and **both are empty** (4 KB, no files): `deploy_zapit-data`, created
+2026-11-28, and a stale `zapit_zapit-data` from an earlier project directory.
+Nothing is persisted in either, so keeping them preserves nothing and the admin
+state comes back from `ADMIN_PASSWORD` in `.env` rather than from the volume. A
+`zapit_default` network from that earlier directory is stale in the same way.
 
 ### 4. After the switch
 
 - Both public domains are served by Coolify on `.85`; `.22` has no role for this
-  app any more.
+  app any more, and its zapit stack is gone (step 3). The box itself still serves
+  `terminal.innotel.us` from the unrelated `src` project.
 - Future deploys are Coolify deploys. `deploy/redeploy.sh` targets the compose
   stack and is no longer the deploy path for the public site.
 - Rotate the `.22` root password if it has ever been shared in chat or shell
@@ -122,9 +145,17 @@ stays on disk for a rollback or a move. Adding `-v`, or running the
 
 ### Rollback
 
-Before step 3, rollback is pure NPM: point the two proxy hosts back at
-`.22:5150` and `.22:8081`. After step 3 that stack is gone, so rollback means
-redeploying the compose stack there, or fixing forward on `.85`.
+While the containers still existed, rollback was pure NPM: point the two proxy
+hosts back at `.22:5150` and `.22:8081`. Since step 3 the stack is gone, so the
+only way back to `.22` is to rebuild it — and everything needed is still on that
+box (the compose file, its `.env`, the `.bak` copies and both images), so it is:
+
+```bash
+cd /usr/src/prod/zapit/deploy && docker compose -f docker-compose.prod.yml up -d
+```
+
+plus the NPM flip. Nothing is recovered from `zapit-data`, which is empty; admin
+state comes from `ADMIN_PASSWORD` in `.env`. Otherwise fix forward on `.85`.
 
 ## When an NPM change does not take effect
 
@@ -158,10 +189,11 @@ override shows up immediately. Check in this order:
    edit to the second one changes nothing.
 2. **Custom locations.** A location for `/` carries its own forward host and port
    and overrides the Details tab.
-3. **Advanced.** A hard-coded `proxy_pass http://192.168.1.22:5150;` wins over
-   Forward Hostname/Port. A custom `add_header X-Served-By $host;` is a sign the
-   tab is in use: that header appears on the public response and on nothing `.22`
-   or `.85` serve directly.
+3. **Advanced.** A hard-coded `proxy_pass` wins over Forward Hostname/Port. One
+   still aimed at `http://192.168.1.22:5150;` now answers 502, because that stack
+   was removed on 2026-12-01: delete the location instead of repointing it. A
+   custom `add_header X-Served-By $host;` is a sign the tab is in use: that header
+   appears on the public response and on nothing `.22` or `.85` serve directly.
 4. **The save landed.** Reopen the entry. NPM tests and reloads on save, and a
    failed `nginx -t` leaves the previous config running.
 5. **The right NPM.** A second proxy publishing 80/443 answers for the same names;
@@ -247,7 +279,7 @@ On the Coolify deployment:
 
 The same password is what `/admin` accepts in its login form and what
 `Authorization: Bearer <password>` accepts on the admin API, so rotating it
-invalidates neither sessions already issued through Authentik nor the kill-switch
+invalidates neither sessions already issued through Authent!k nor the kill-switch
 state.
 
 ## How the hosts were identified
@@ -271,8 +303,9 @@ curl -sk --resolve zapit.innotel.tech:443:192.168.1.71 -o /dev/null \
   -w '%{http_code} %{size_download}\n' https://zapit.innotel.tech/   # 200 24099
 ```
 
-`.71` answered `Server: openresty` plus the `X-Served-By` header NPM adds, so it is
+`.71` answered `SErver: openresty` plus the `X-Served-By` header NPM adds, so it is
 the proxy; `.46` had stopped answering altogether, which is how a runbook entry and
 a bookmark went stale at once. The stale upstream was then found by asking the
 likely ports on `.22` for the same page and comparing bodies — which is how
-`.22:8081`, and not the `.22:8080` the earlier notes named, came out.
+`.22:8081`, and not the `.22:8080` the earlier notes named, came out. `8080` on
+that box is Termix, the web terminal, and never answered with the landing page.
