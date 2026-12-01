@@ -14,7 +14,7 @@ with a limit are listed. Text in `<angle brackets>` is the owner's to supply.
 | --- | --- | --- |
 | Name | 30 | `ZAPIT File Transfer` |
 | Subtitle | 30 | `Send files between devices` |
-| Keywords | 100 | `file transfer,send files,airdrop,p2p,webrtc,share files,zip,files,wifi,nearby,direct` |
+| Keywords | 100 | `file,transfer,send,files,airdrop,p2p,webrtc,share,zip,wifi,nearby,direct` |
 | Support URL | — | `https://zapp.innotel.tech/` |
 | Marketing URL | — | `https://zapp.innotel.tech/` (optional) |
 | Privacy Policy URL | — | `https://zapp.innotel.tech/privacy` |
@@ -23,6 +23,13 @@ with a limit are listed. Text in `<angle brackets>` is the owner's to supply.
 
 The support and marketing URLs are the app's own address because the repository
 has no separate support page; replace them if one appears.
+
+Keywords are a comma-separated list **with no space anywhere in it**. App Store
+Connect refuses a spaced list outright, and it keeps single terms, so `file
+transfer` is not a keyword it stores — `file` and `transfer` are. Split the phrase
+rather than closing the gap (`sendfiles` matches nothing). Keep this line equal to
+`innotelinc/mintmark`'s `zapit/store.json`, whose `keywords` field the release job
+writes: a spaced list in either one is a write Apple rejects.
 
 ### Promotional text (170)
 
