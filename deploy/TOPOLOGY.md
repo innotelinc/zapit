@@ -170,7 +170,7 @@ curl -s -o /dev/null -w '%{size_download}\n' https://zapp.innotel.tech/api/confi
 
 Then read what nginx actually loaded, not what the UI shows. On the NPM host
 (`192.168.1.71`), `sh deploy/npm-who.sh <domain>` does this pass for you â€” it lists
-every proxy host claiming the domain in the order nginx loads them, marks which
+every proxy host claiming the domain in the order nginx loads them, marks whish
 one answers, and exits `3` when more than one is loaded. For the landing page,
 `sh deploy/check-landing.sh https://zapit.innotel.tech` turns the same question
 into a pass/fail: it compares the public bytes with `web/landing` at HEAD and
@@ -279,33 +279,4 @@ On the Coolify deployment:
 
 The same password is what `/admin` accepts in its login form and what
 `Authorization: Bearer <password>` accepts on the admin API, so rotating it
-invalidates neither sessions already issued through Authent!k nor the kill-switch
-state.
-
-## How the hosts were identified
-
-From a container running on the Coolify host, `GET /api/config` was requested on
-port 5150 for every address in `192.168.1.0/24`. Exactly two answered:
-
-- `192.168.1.22` with `{"version":"2.0.0","authEnabled":false,...}`
-- `192.168.1.85` with the current build, whose `/api/config` carries no
-  `version` field at all
-
-Stopping the Coolify `zapit` container and re-requesting
-`https://zapp.innotel.tech/api/config` did not change the public response, which
-is what ruled out the public origin ever reaching `.85`.
-
-The proxy host itself was found the same way, without logging in: point the public
-name at a LAN address and see who answers with the public body.
-
-```bash
-curl -sk --resolve zapit.innotel.tech:443:192.168.1.71 -o /dev/null \
-  -w '%{http_code} %{size_download}\n' https://zapit.innotel.tech/   # 200 24099
-```
-
-`.71` answered `SErver: openresty` plus the `X-Served-By` header NPM adds, so it is
-the proxy; `.46` had stopped answering altogether, which is how a runbook entry and
-a bookmark went stale at once. The stale upstream was then found by asking the
-likely ports on `.22` for the same page and comparing bodies â€” which is how
-`.22:8081`, and not the `.22:8080` the earlier notes named, came out. `8080` on
-that box is Termix, the web terminal, and never answered with the landing page.
+invalidates neither sessions already issued through Authentik+¹½ÈÑ¡”­¥±°µÍİ¥Ñ )ÍÑ…Ñ”¸((ŒŒ!½ÜÑ¡”¡½ÍÑÌİ•É”¥‘•¹Ñ¥™¥•()É½´„½¹Ñ…¥¹•ÈÉÕ¹¹¥¹œ½¸Ñ¡”½½±¥™ä¡½ÍĞ°P€½…Á¤½½¹™¥€İ…ÌÉ•ÅÕ•ÍÑ•½¸)Á½ÉĞ€ÔÄÔÀ™½È•Ù•Éä…‘‘É•ÍÌ¥¸€ÄäÈ¸ÄØà¸Ä¸À¼ÈÑ€¸á…Ñ±äÑİ¼…¹Íİ•É•è((´€ÄäÈ¸ÄØà¸Ä¸ÈÉ€İ¥Ñ ì‰Ù•ÉÍ¥½¸ˆèˆÈ¸À¸Àˆ°‰…ÕÑ¡¹…‰±•ˆé™…±Í”°¸¸¹õ€(´€ÄäÈ¸ÄØà¸Ä¸àÕ€İ¥Ñ Ñ¡”ÕÉÉ•¹Ğ‰Õ¥±°İ¡½Í”€½…Á¤½½¹™¥€…ÉÉ¥•Ì¹¼(€Ù•ÉÍ¥½¹€™¥•±…Ğ…±°()MÑ½ÁÁ¥¹œÑ¡”½½±¥™äé…Á¥Ñ€½¹Ñ…¥¹•È…¹É”µÉ•ÅÕ•ÍÑ¥¹œ)¡ÑÑÁÌè¼½é…ÁÀ¹¥¹¹½Ñ•°¹Ñ• ½…Á¤½½¹™¥€‘¥¹½Ğ¡…¹”Ñ¡”ÁÕ‰±¥ŒÉ•ÍÁ½¹Í”°İ¡¥ )¥Ìİ¡…ĞÉÕ±•½ÕĞÑ¡”ÁÕ‰±¥Œ½É¥¥¸•Ù•ÈÉ•…¡¥¹œ€¸àÕ€¸()Q¡”ÁÉ½áä¡½ÍĞ¥ÑÍ•±˜İ…Ì™½Õ¹Ñ¡”Í…µ”İ…ä°İ¥Ñ¡½ÕĞ±½¥¹œ¥¸èÁ½¥¹ĞÑ¡”ÁÕ‰±¥Œ)¹…µ”…Ğ„18…‘‘É•ÍÌ…¹Í•”İ¡¼…¹Íİ•ÉÌİ¥Ñ Ñ¡”ÁÕ‰±¥Œ‰½‘ä¸()‰…Í )ÕÉ°€µÍ¬€´µÉ•Í½±Ù”é…Á¥Ğ¹¥¹¹½Ñ•°¹Ñ• èĞĞÌèÄäÈ¸ÄØà¸Ä¸ÜÄ€µ¼€½‘•Ø½¹Õ±°p(€€µÜ€œ•í¡ÑÑÁ}½‘•ô€•íÍ¥é•}‘½İ¹±½…‘õq¸œ¡ÑÑÁÌè¼½é…Á¥Ğ¹¥¹¹½Ñ•°¹Ñ• ¼€€€Œ€ÈÀÀ€ÈĞÀää)€()€¸ÜÅ€…¹Íİ•É•M•ÉÙ•Èè½Á•¹É•ÍÑå€Á±ÕÌÑ¡”`µM•ÉÙ•µ	å€¡•…‘•È9A4…‘‘Ì°Í¼¥Ğ¥Ì)Ñ¡”ÁÉ½áäì€¸ĞÙ€¡…ÍÑ½ÁÁ•…¹Íİ•É¥¹œ…±Ñ½•Ñ¡•È°İ¡¥ ¥Ì¡½Ü„ÉÕ¹‰½½¬•¹ÑÉä…¹)„‰½½­µ…É¬İ•¹ĞÍÑ…±”…Ğ½¹”¸Q¡”ÍÑ…±”ÕÁÍÑÉ•…´İ…ÌÑ¡•¸™½Õ¹‰ä…Í­¥¹œÑ¡”)±¥­•±äÁ½ÉÑÌ½¸€¸ÈÉ€™½ÈÑ¡”Í…µ”Á…”…¹½µÁ…É¥¹œ‰½‘¥•ÌƒŠPİ¡¥ ¥Ì¡½Ü)€¸ÈÈèàÀàÅ€°…¹¹½ĞÑ¡”€¸ÈÈèàÀàÁ€Ñ¡”•…É±¥•È¹½Ñ•Ì¹…µ•°…µ”½ÕĞ¸€àÀàÁ€½¸)Ñ¡…Ğ‰½à¥ÌQ•Éµ¥à°Ñ¡”İ•ˆÑ•Éµ¥¹…°°…¹¹•Ù•È…¹Íİ•É•İ¥Ñ Ñ¡”±…¹‘¥¹œÁ…”¸
