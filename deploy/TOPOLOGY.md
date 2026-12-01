@@ -198,7 +198,7 @@ the `.85` row is what the public response has to look like afterwards.
 
 ## Rotating the admin password
 
-`zapit` resolves the admin password at boot in this order: the first one that is
+`zapit` resolves the admin password at boot in this order — the first one that is
 set wins:
 
 1. `data/config.json` → `adminPasswordHash` (a sha256 hex string). An operator
