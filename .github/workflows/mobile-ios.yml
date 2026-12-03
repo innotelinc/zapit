@@ -346,7 +346,7 @@ jobs:
 
       # An unsigned archive has no .ipa; keep the archive for inspection instead.
       # `always()` so a failed export still leaves the evidence behind.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: zapit-ios
